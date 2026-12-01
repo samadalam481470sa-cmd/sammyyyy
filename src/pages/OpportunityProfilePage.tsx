@@ -36,7 +36,7 @@ import { TaskEditor } from '@/components/tasks/TaskEditor'
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'tasks', label: 'Tasks' },
-  { id: 'relationships', label: 'Relationships' },
+  { id: 'relationships', label: 'Contacts' },
   { id: 'documents', label: 'Documents' },
   { id: 'meetings', label: 'Meetings' },
   { id: 'activity', label: 'Activity' },
@@ -384,9 +384,9 @@ export function OpportunityProfilePage() {
         {tab === 'relationships' && (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="custom-scroll min-h-0 flex-1 overflow-y-auto">
-            <Card title={`Contacts (${contacts.length})`} action={<button type="button" className={addButton} onClick={() => guarded(() => setNewContact(true))} data-testid="profile-new-relationship"><Plus className="h-4 w-4" /> New Relationship</button>}>
+            <Card title={`Contacts (${contacts.length})`} action={<button type="button" className={addButton} onClick={() => guarded(() => setNewContact(true))} data-testid="profile-new-relationship"><Plus className="h-4 w-4" /> New Contact</button>}>
               {contacts.length === 0 ? (
-                <Empty>No contacts are linked to {opportunity.projectName}. Add one, or link an existing contact from Relationships.</Empty>
+                <Empty>No contacts are linked to {opportunity.projectName}. Add one, or link an existing contact from Contacts.</Empty>
               ) : (
                 <table className="w-full table-fixed text-left text-sm">
                   <thead className="bg-canvas text-[11px] tracking-[0.06em] text-ink-subtle uppercase">
@@ -547,7 +547,7 @@ export function OpportunityProfilePage() {
       <SideDrawer open={Boolean(selectedTask)} onRequestClose={() => (panel.current ? panel.current.requestLeave(() => setTaskId(null)) : setTaskId(null))} label="Edit task" testId="profile-task-drawer">
         {selectedTask && <TaskEditor ref={panel} mode="existing" task={selectedTask} onClose={() => setTaskId(null)} onDeleted={() => setTaskId(null)} />}
       </SideDrawer>
-      <SideDrawer open={Boolean(selectedContact)} onRequestClose={() => (panel.current ? panel.current.requestLeave(() => setContactId(null)) : setContactId(null))} label="Edit relationship" testId="profile-relationship-drawer">
+      <SideDrawer open={Boolean(selectedContact)} onRequestClose={() => (panel.current ? panel.current.requestLeave(() => setContactId(null)) : setContactId(null))} label="Edit contact" testId="profile-relationship-drawer">
         {selectedContact && <RelationshipEditor ref={panel} api={contactsApi} contact={selectedContact} onClose={() => setContactId(null)} onDeleted={() => setContactId(null)} />}
       </SideDrawer>
       <MeetingDrawer api={meetingsApi} meeting={myMeetings.find((m) => m.id === meetingId) ?? null} onClose={() => setMeetingId(null)} hideProfileLink />

@@ -375,7 +375,7 @@ export function ExcelImportModal({
                   ['new-opportunity', 'Create new opportunities (autofill from each row)'],
                   ['update-opportunity', 'Autofill an existing opportunity (uses row 1 matched fields only)'],
                   ['tasks', 'Import as tasks / follow-ups'],
-                  ['contacts', 'Import as relationships / contacts'],
+                  ['contacts', 'Import as contacts'],
                 ] as const
               ).map(([id, label]) => (
                 <label

@@ -196,7 +196,7 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
       const email = payload.email?.toLowerCase() ?? ''
       const duplicate = email && api.items.some((item) => item.name.trim().toLowerCase() === payload.name!.toLowerCase() && item.email.trim().toLowerCase() === email)
       if (duplicate) {
-        setError('A relationship with that name and email already exists.')
+        setError('A contact with that name and email already exists.')
         return false
       }
     }
@@ -233,7 +233,7 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
     const current = api.items.find((item) => item.id === contact.id) ?? contact
     const orphans = orphaned(current)
     if (orphans.length && !replacementId) {
-      setError('Choose another relationship to cover the projects that would be left without a contact.')
+      setError('Choose another contact to cover the projects that would be left without one.')
       return
     }
     if (orphans.length && replacementId) {
@@ -267,14 +267,14 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="relationship-editor">
       {creating ? (
-        <ModalHeader eyebrow="Unsaved draft" title="New Relationship" subtitle="Nothing is created until you save." onClose={() => requestLeave(onClose)} closeLabel="Close relationship editor" />
+        <ModalHeader eyebrow="Unsaved draft" title="New Contact" subtitle="Nothing is created until you save." onClose={() => requestLeave(onClose)} closeLabel="Close contact editor" />
       ) : (
         <DrawerHeader
-          eyebrow="Relationship"
-          title={draft.name.trim() || 'Relationship'}
+          eyebrow="Contact"
+          title={draft.name.trim() || 'Contact'}
           subtitle={[draft.title, draft.company].filter(Boolean).join(' · ') || undefined}
           onClose={() => requestLeave(onClose)}
-          closeLabel="Close relationship editor"
+          closeLabel="Close contact editor"
         >
           <div className="flex items-center gap-2">
             <InitialsAvatar name={draft.name} tone="light" size="md" />
@@ -375,7 +375,7 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
       <div className="shrink-0 space-y-2 border-t border-border bg-surface px-5 py-3">
         {error && <p className="text-xs text-attention">{error}</p>}
         {message && !dirty && <p className="text-xs text-success">{message}</p>}
-        {dirty && !valid && !showErrors && <p className="text-xs text-ink-muted">{creating ? 'Name and at least one Linked Project are required.' : 'Add a name to save this relationship.'}</p>}
+        {dirty && !valid && !showErrors && <p className="text-xs text-ink-muted">{creating ? 'Name and at least one Linked Project are required.' : 'Add a name to save this contact.'}</p>}
         <button
           type="button"
           data-testid="relationship-save"
@@ -393,7 +393,7 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
             onClick={() => setConfirmDelete(true)}
             className="h-10 w-full rounded-lg border border-[var(--color-danger)] bg-[var(--color-danger-bg)] text-sm font-semibold text-[var(--color-danger)] disabled:opacity-60"
           >
-            Delete Relationship
+            Delete Contact
           </button>
         )}
         {footerExtra}
@@ -403,7 +403,7 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
         open={pendingLeave != null}
         saving={saving}
         error={error}
-        recordLabel="relationship"
+        recordLabel="contact"
         onSave={() =>
           void persist().then((ok) => {
             if (!ok) return
@@ -422,9 +422,9 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
       />
       <ConfirmDialog
         open={confirmDelete}
-        title="Delete Relationship?"
+        title="Delete Contact?"
         message="This removes the person and their project links. Opportunities and companies stay. If a project would have no contact, choose a replacement first."
-        confirmLabel="Delete Relationship"
+        confirmLabel="Delete Contact"
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => void remove()}
       />

@@ -198,7 +198,7 @@ export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityI
         <div>
           <span className={label}>Linked Contact(s)</span>
           <div className="mt-1">
-            <MultiSearchSelect values={form.contactIds} options={contactOptions} onChange={(ids) => setForm((f) => ({ ...f, contactIds: ids, primaryContactId: f.primaryContactId && ids.includes(f.primaryContactId) ? f.primaryContactId : null }))} placeholder="Search relationships…" emptyText="No matching relationship" />
+            <MultiSearchSelect values={form.contactIds} options={contactOptions} onChange={(ids) => setForm((f) => ({ ...f, contactIds: ids, primaryContactId: f.primaryContactId && ids.includes(f.primaryContactId) ? f.primaryContactId : null }))} placeholder="Search contacts…" emptyText="No matching contact" />
           </div>
           {form.contactIds.length > 1 && (
             <label className={`${label} mt-2`}>

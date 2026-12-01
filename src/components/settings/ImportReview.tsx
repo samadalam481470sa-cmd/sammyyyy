@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useData } from '@/data/DataContext'
 import { IMPORT_COLLECTIONS, type ImportPreview, type ImportResult } from '@/lib/safeImport'
 
-const LABEL: Record<string, string> = { opportunities: 'Opportunities', tasks: 'Tasks', documents: 'Documents', contacts: 'Relationships', dealLeads: 'Deal Leads' }
+const LABEL: Record<string, string> = { opportunities: 'Opportunities', tasks: 'Tasks', documents: 'Documents', contacts: 'Contacts', dealLeads: 'Deal Leads' }
 
 /**
  * The only way a backup file reaches live records. It shows what the file holds against what is

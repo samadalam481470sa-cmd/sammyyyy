@@ -169,9 +169,9 @@ export function MeetingDetailsBody({ ctl, compact = false }: { ctl: MeetingContr
       <div>
         <span className={LABEL}>Linked Contacts</span>
         <div className="mt-1">
-          <MultiSearchSelect values={draft.contactIds} options={ctl.contactOptions} onChange={(ids) => setDraft((d) => ({ ...d, contactIds: ids, primaryContactId: d.primaryContactId && ids.includes(d.primaryContactId) ? d.primaryContactId : null }))} placeholder="Search relationships…" emptyText="No matching relationship" />
+          <MultiSearchSelect values={draft.contactIds} options={ctl.contactOptions} onChange={(ids) => setDraft((d) => ({ ...d, contactIds: ids, primaryContactId: d.primaryContactId && ids.includes(d.primaryContactId) ? d.primaryContactId : null }))} placeholder="Search contacts…" emptyText="No matching contact" />
         </div>
-        {draft.contactIds.some((id) => matched.has(id)) && <p className="mt-1 text-[11px] text-success">Matched to Relationships by attendee email. Remove any that do not belong.</p>}
+        {draft.contactIds.some((id) => matched.has(id)) && <p className="mt-1 text-[11px] text-success">Matched to Contacts by attendee email. Remove any that do not belong.</p>}
         {draft.contactIds.length > 1 && (
           <label className="mt-2 block">
             <span className={LABEL}>Primary contact (optional)</span>
@@ -203,7 +203,7 @@ export function MeetingDetailsBody({ ctl, compact = false }: { ctl: MeetingContr
         ) : (
           <p className="mt-0.5 text-sm text-ink-subtle">No participants on the event.</p>
         )}
-        <p className="mt-1 text-[11px] text-ink-subtle">Participants are not added to Relationships automatically.</p>
+        <p className="mt-1 text-[11px] text-ink-subtle">Participants are not added to Contacts automatically.</p>
       </div>
 
       <div>

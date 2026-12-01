@@ -23,7 +23,7 @@ function Drawer({ open, onClose, onCreated, api, seedProjectIds }: NewRelationsh
     if (open) setKey((k) => k + 1)
   }
   return (
-    <CreationDrawer open={open} label="New Relationship" testId="new-relationship-drawer" onRequestClose={() => (editor.current ? editor.current.requestLeave(onClose) : onClose())}>
+    <CreationDrawer open={open} label="New Contact" testId="new-relationship-drawer" onRequestClose={() => (editor.current ? editor.current.requestLeave(onClose) : onClose())}>
       <RelationshipEditor
         key={key}
         ref={editor}
