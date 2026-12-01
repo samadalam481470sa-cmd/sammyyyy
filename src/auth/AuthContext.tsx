@@ -28,6 +28,7 @@ import { sha256Hex } from '@/lib/sha256'
 import {
   clearMicrosoftCache,
   consumeMicrosoftCloudReturn,
+  microsoftSignInReturnPending,
   ensureMsal,
   getMicrosoftAccount,
   hasEntraRedirectReturn,
@@ -110,7 +111,7 @@ async function clearPrivateCaches(user: AuthUser): Promise<void> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [authReady, setAuthReady] = useState(
-    () => !getStoredSession() && !hasEntraRedirectReturn(),
+    () => !getStoredSession() && !hasEntraRedirectReturn() && !microsoftSignInReturnPending(),
   )
   const [signingOut, setSigningOut] = useState(false)
   const epochRef = useRef(0)

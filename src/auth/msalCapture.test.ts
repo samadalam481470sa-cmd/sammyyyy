@@ -55,6 +55,15 @@ describe('Microsoft sign-in return at startup', () => {
     expect(msal.hasEntraRedirectReturn()).toBe(true)
   })
 
+  it('keeps the sign-in return pending until the CRM has read Microsoft\'s answer', async () => {
+    const { win } = fakeWindow('https://samadalam481470sa-cmd.github.io/sammyyyy/#code=abc&client_info=x&state=s1')
+    const msal = await loadMsal(win)
+    expect(msal.microsoftSignInReturnPending()).toBe(true)
+    expect(msal.microsoftLoginInProgress()).toBe(true)
+    msal.consumeMicrosoftCloudReturn()
+    expect(msal.microsoftSignInReturnPending()).toBe(false)
+  })
+
   it('leaves the Connect Outlook popup address alone for the main window to read', async () => {
     const { win, url } = fakeWindow('https://samadalam481470sa-cmd.github.io/sammyyyy/#code=abc&state=s1', {
       opener: {},
@@ -70,6 +79,7 @@ describe('Microsoft sign-in return at startup', () => {
     const msal = await loadMsal(win)
     expect(url.hash).toBe('#/email')
     expect(msal.hasEntraRedirectReturn()).toBe(false)
+    expect(msal.microsoftSignInReturnPending()).toBe(false)
     expect(msal.isMsalChildWindow()).toBe(false)
   })
 })
