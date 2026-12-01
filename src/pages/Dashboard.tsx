@@ -300,7 +300,7 @@ export function Dashboard() {
       <NewRelationshipDrawer
         open={relationshipOpen}
         onClose={() => setRelationshipOpen(false)}
-        onCreated={(contact) => showToast(`Created relationship: ${contact.name}`)}
+        onCreated={(contact) => showToast(`Created contact: ${contact.name}`)}
       />
 
       <ConfirmDialog

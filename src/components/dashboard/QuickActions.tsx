@@ -9,7 +9,7 @@ interface QuickActionsProps {
 const ACTIONS = [
   { id: 'new-opportunity', label: 'New Opportunity', icon: Plus },
   { id: 'add-task', label: 'Add Task', icon: ListPlus },
-  { id: 'new-relationship', label: 'New Relationship', icon: UserPlus },
+  { id: 'new-relationship', label: 'New Contact', icon: UserPlus },
 ] as const
 
 export function QuickActions({ onAction, leadLabel }: QuickActionsProps) {

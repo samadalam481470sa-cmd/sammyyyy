@@ -98,7 +98,7 @@ export function SettingsPage() {
           </dl>
           <p className="mt-2 rounded-lg bg-canvas px-3 py-2 text-xs leading-relaxed text-ink-muted" data-testid="settings-storage-note">
             {sync.state === 'synced' || sync.state === 'saving'
-              ? "Opportunities, tasks, relationships, documents, deal leads and activity are saved on Newport's server and shared with every approved user. Your meetings, transcripts, summaries, Outlook calendar and email are private to your account."
+              ? "Opportunities, tasks, contacts, documents, deal leads and activity are saved on Newport's server and shared with every approved user. Your meetings, transcripts, summaries, Outlook calendar and email are private to your account."
               : sync.state === 'local'
                 ? 'No shared server is connected. Records are saved in this browser only, and other people cannot see them.'
                 : 'The shared server is not reachable right now, so recent changes may not be shared yet. Your meetings, calendar and email stay private to your account.'}

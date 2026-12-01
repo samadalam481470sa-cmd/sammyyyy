@@ -60,15 +60,15 @@ export function RelationshipsPage() {
 
   return (
     <PageShell testId="relationships-page">
-      <PageTitleBar title="Relationships" subtitle="People across the book. A contact’s company can differ from the acquisition target.">
-        <SearchBox value={search} onChange={setSearch} placeholder="Search relationships" testId="relationship-search" width="w-64" />
+      <PageTitleBar title="Contacts" subtitle="People across the book. A contact’s company can differ from the acquisition target.">
+        <SearchBox value={search} onChange={setSearch} placeholder="Search contacts" testId="relationship-search" width="w-64" />
         <PrimaryButton onClick={() => setCreating(true)} icon={<Plus className="h-4 w-4" />} testId="new-relationship">
-          New Relationship
+          New Contact
         </PrimaryButton>
       </PageTitleBar>
       <PageToolbar
-        left={<SegmentButtons label="Relationship status" value={status} onChange={setStatus} options={SEGMENTS.map((s) => ({ id: s, label: s, count: counts[s] }))} />}
-        right={<RecordCount count={rows.length} noun={['relationship', 'relationships']} />}
+        left={<SegmentButtons label="Contact status" value={status} onChange={setStatus} options={SEGMENTS.map((s) => ({ id: s, label: s === 'All Relationships' ? 'All Contacts' : s, count: counts[s] }))} />}
+        right={<RecordCount count={rows.length} noun={['contact', 'contacts']} />}
       />
 
       <ContentCard plain>
@@ -117,14 +117,14 @@ export function RelationshipsPage() {
               </button>
             )
           })}
-          {rows.length === 0 && <p className="col-span-full px-2 py-8 text-sm text-ink-muted">No relationships match.</p>}
+          {rows.length === 0 && <p className="col-span-full px-2 py-8 text-sm text-ink-muted">No contacts match.</p>}
         </div>
         <div className="mt-3 overflow-hidden rounded-xl border border-border">
-          <Pagination {...view} onPage={(next) => setPageState({ key: filterKey, page: next })} noun={rows.length === 1 ? 'relationship' : 'relationships'} testId="relationships-pagination" />
+          <Pagination {...view} onPage={(next) => setPageState({ key: filterKey, page: next })} noun={rows.length === 1 ? 'contact' : 'contacts'} testId="relationships-pagination" />
         </div>
       </ContentCard>
 
-      <SideDrawer open={Boolean(selected)} onRequestClose={requestClose} label="Edit relationship" testId="relationship-drawer">
+      <SideDrawer open={Boolean(selected)} onRequestClose={requestClose} label="Edit contact" testId="relationship-drawer">
         {selected && <RelationshipEditor ref={editorRef} api={api} contact={selected} onClose={close} onDeleted={close} />}
       </SideDrawer>
 
