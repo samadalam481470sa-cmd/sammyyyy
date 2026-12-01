@@ -99,4 +99,16 @@ describe('attention (Active and Pending only, from linked tasks)', () => {
     const ranked = rankOpportunitiesByNextAction([upcoming, overdue], tasks, NOW)
     expect(ranked[0].id).toBe('opp-b')
   })
+
+  it('does not rank a Completed deal with a past-due open task as overdue', () => {
+    const completed = opp('opp-m', { id: 'opp-m', status: 'Completed' })
+    const active = opp('opp-a', { id: 'opp-a', status: 'Active' })
+    const tasks = [
+      task({ id: 'x', opportunityId: 'opp-m', dueDate: '2026-10-20' }),
+      task({ id: 'y', opportunityId: 'opp-a', dueDate: '2026-10-25' }),
+    ]
+    expect(primaryDealWarning(completed, tasks, NOW)).toBeNull()
+    const ranked = rankOpportunitiesByNextAction([completed, active], tasks, NOW)
+    expect(ranked.map((o) => o.id)).toEqual(['opp-a', 'opp-m'])
+  })
 })

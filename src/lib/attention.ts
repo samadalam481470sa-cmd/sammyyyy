@@ -203,8 +203,10 @@ export function rankOpportunitiesByNextAction(
     const bSummary = resolveNextAction(b, tasks, now)
     const aHas = Boolean(aSummary.nextAction?.trim())
     const bHas = Boolean(bSummary.nextAction?.trim())
-    const aOverdue = aHas && isOverdueDate(aSummary.nextActionDate, now)
-    const bOverdue = bHas && isOverdueDate(bSummary.nextActionDate, now)
+    // Only Active/Pending deals can be overdue (same rule as dealWarnings), so a Completed
+    // deal with a leftover open task never jumps ahead of deals that really need action.
+    const aOverdue = aHas && isAttentionEligible(a) && isOverdueDate(aSummary.nextActionDate, now)
+    const bOverdue = bHas && isAttentionEligible(b) && isOverdueDate(bSummary.nextActionDate, now)
     if (aOverdue !== bOverdue) return aOverdue ? -1 : 1
     const aDate = aSummary.nextActionDate
       ? new Date(
