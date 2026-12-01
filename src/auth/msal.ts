@@ -176,9 +176,19 @@ export function isMsalChildWindow(): boolean {
  * is before React renders, and hand it to MSAL directly.
  */
 let pendingAuthResponse: string | null = null
+// True from the moment this page loads with Microsoft's answer until consumeMicrosoftCloudReturn()
+// reads it. ensureMsal() empties pendingAuthResponse before React's first render, so the
+// sign-in screen uses this to keep showing "loading" instead of flashing the sign-in page.
+let signInReturnPending = false
 if (typeof window !== 'undefined' && !isMsalChildWindow() && isAuthResponseString(window.location.hash)) {
   pendingAuthResponse = window.location.hash
+  signInReturnPending = true
   window.history.replaceState(window.history.state, document.title, `${window.location.pathname}${window.location.search}`)
+}
+
+/** This page load came back from Microsoft and the CRM has not finished reading the answer yet. */
+export function microsoftSignInReturnPending(): boolean {
+  return signInReturnPending
 }
 
 export function hasEntraRedirectReturn(href?: string): boolean {
@@ -330,6 +340,7 @@ function clearMicrosoftAttempt(): void {
 
 /** Microsoft accepted this browser return, refused it, or never gave a clear result. */
 export function consumeMicrosoftCloudReturn(): MicrosoftCloudReturn {
+  signInReturnPending = false
   const account = redirectAccount
   redirectAccount = null
   const err = consumeMicrosoftRedirectError()
@@ -382,7 +393,7 @@ export function signInErrorDetail(err: unknown, urlMessage?: string | null): str
 }
 
 export function microsoftLoginInProgress(): boolean {
-  if (hasEntraRedirectReturn()) return true
+  if (hasEntraRedirectReturn() || signInReturnPending) return true
   try {
     return sessionStorage.getItem(MICROSOFT_AWAITING_KEY) === '1'
   } catch {
