@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Mail, Phone, Plus } from 'lucide-react'
+import { Mail, Phone, Plus, X } from 'lucide-react'
 import { paginate } from '@/lib/paginate'
 import { useFitRows, useGridColumns } from '@/hooks/useFitRows'
 import { Pagination } from '@/components/shared/Pagination'
@@ -10,12 +10,17 @@ import type { OpportunityEditorHandle } from '@/components/shared/EditorGuardCon
 import { contactProjectIds, RelationshipEditor, RELATIONSHIP_STATUS_CHIP } from '@/components/relationships/RelationshipEditor'
 import { NewRelationshipDrawer } from '@/components/relationships/NewRelationshipDrawer'
 import { InitialsAvatar, SideDrawer } from '@/components/shared/Overlay'
-import { ContentCard, PageShell, PageTitleBar, PageToolbar, PrimaryButton, RecordCount, SearchBox, SegmentButtons } from '@/components/shared/PageChrome'
+import { ContentCard, FieldLabel, FilterPopover, PageShell, PageTitleBar, PageToolbar, PrimaryButton, RecordCount, SearchBox } from '@/components/shared/PageChrome'
+import { SearchSelect } from '@/components/shared/SearchSelect'
+import { FilterChips, type ActiveFilterChip } from '@/components/shared/FilterChips'
+import { useCompanies, useEngagements } from '@/hooks/useCompanyData'
+import { derivedLastContactDate, lastContactDisplay, opportunityHasCompany } from '@/lib/companies'
+import { formatDate } from '@/utils/dashboard'
 import { useRestorableSelection, useSessionState } from '@/hooks/useSessionState'
 
 const KEY = 'relationships'
-const SEGMENTS = ['All Relationships', 'Active', 'Inactive', 'Do Not Contact'] as const
-type Segment = (typeof SEGMENTS)[number]
+/** Status filter. Deleted contacts appear only under Deleted, where they can be restored. */
+const STATUS_OPTIONS = ['Active', 'Inactive', 'Do Not Contact', 'Deleted'] as const
 
 export function RelationshipsPage() {
   const api = useResource<ContactRecord>('contacts', mockContacts)
@@ -23,7 +28,20 @@ export function RelationshipsPage() {
   const [selectedId, setSelectedId] = useRestorableSelection(KEY)
   const [creating, setCreating] = useState(false)
   const [search, setSearch] = useSessionState(`${KEY}:search`, '')
-  const [status, setStatus] = useSessionState<Segment>(`${KEY}:status`, 'All Relationships')
+  const [status, setStatus] = useSessionState(`${KEY}:statusFilter`, '')
+  const [companyFilter, setCompanyFilter] = useSessionState(`${KEY}:company`, '')
+  const [projectFilter, setProjectFilter] = useSessionState(`${KEY}:project`, '')
+  const companies = useCompanies()
+  const engagements = useEngagements()
+  const companyOptions = useMemo(() => [...companies.items].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ id: c.id, label: c.name })), [companies.items])
+  const projectOptions = useMemo(
+    () =>
+      [...opportunities]
+        .filter((o) => o.projectName.trim() && (!companyFilter || opportunityHasCompany(o, companyFilter)))
+        .sort((a, b) => (a.projectNumber ?? 0) - (b.projectNumber ?? 0))
+        .map((o) => ({ id: o.id, label: o.projectName })),
+    [opportunities, companyFilter],
+  )
   const [pageState, setPageState] = useSessionState(`${KEY}:page`, { key: '', page: 1 })
   const editorRef = useRef<OpportunityEditorHandle>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -38,20 +56,39 @@ export function RelationshipsPage() {
       .sort((a, b) => (a.projectNumber ?? 0) - (b.projectNumber ?? 0))
       .map((o) => o.projectName)
 
+  const lastContact = (contact: ContactRecord) => lastContactDisplay(contact, derivedLastContactDate(contact, engagements.items)).date
+
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
     return api.items
       .filter((item) => {
-        if (status !== 'All Relationships' && item.status !== status) return false
+        if (status === 'Deleted') {
+          if (!item.deletedAt) return false
+        } else {
+          if (item.deletedAt) return false
+          if (status && item.status !== status) return false
+        }
+        if (companyFilter && item.companyId !== companyFilter) return false
+        if (projectFilter && !contactProjectIds(item).includes(projectFilter)) return false
         if (!q) return true
         return `${item.name} ${item.company} ${item.title} ${item.email} ${item.phone} ${item.category} ${projectNames(item).join(' ')} ${item.projectName}`.toLowerCase().includes(q)
       })
       .sort((a, b) => a.name.localeCompare(b.name))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api.items, search, status, opportunities])
+  }, [api.items, search, status, companyFilter, projectFilter, opportunities])
 
-  const counts = Object.fromEntries(SEGMENTS.map((s) => [s, s === 'All Relationships' ? api.items.length : api.items.filter((c) => c.status === s).length])) as Record<Segment, number>
-  const filterKey = JSON.stringify([search, status])
+  const filterKey = JSON.stringify([search, status, companyFilter, projectFilter])
+  const companyName = (id: string | null | undefined) => (id ? companies.items.find((c) => c.id === id)?.name : undefined)
+  const chips: ActiveFilterChip[] = [
+    ...(companyFilter ? [{ key: 'company', label: `Company: ${companyName(companyFilter) ?? 'Unknown'}`, onRemove: () => setCompanyFilter('') }] : []),
+    ...(projectFilter ? [{ key: 'project', label: `Project: ${opportunities.find((o) => o.id === projectFilter)?.projectName ?? 'Unknown'}`, onRemove: () => setProjectFilter('') }] : []),
+    ...(status ? [{ key: 'status', label: `Status: ${status}`, onRemove: () => setStatus('') }] : []),
+  ]
+  const clearAll = () => {
+    setCompanyFilter('')
+    setProjectFilter('')
+    setStatus('')
+  }
   const page = pageState.key === filterKey ? pageState.page : 1
   const view = paginate(rows, page, pageSize)
   const selected = selectedId ? (api.items.find((item) => item.id === selectedId) ?? null) : null
@@ -67,8 +104,39 @@ export function RelationshipsPage() {
         </PrimaryButton>
       </PageTitleBar>
       <PageToolbar
-        left={<SegmentButtons label="Contact status" value={status} onChange={setStatus} options={SEGMENTS.map((s) => ({ id: s, label: s === 'All Relationships' ? 'All Contacts' : s, count: counts[s] }))} />}
-        right={<RecordCount count={rows.length} noun={['contact', 'contacts']} />}
+        right={
+          <>
+            <RecordCount count={rows.length} noun={['contact', 'contacts']} />
+            <FilterChips chips={chips} onClearAll={clearAll} />
+            <FilterPopover active={chips.length > 0} testId="relationship-filter">
+              <div>
+                <FieldLabel>Company</FieldLabel>
+                <SearchSelect
+                  value={companyFilter || null}
+                  options={companyOptions}
+                  onChange={(v) => {
+                    setCompanyFilter(v ?? '')
+                    const project = opportunities.find((o) => o.id === projectFilter)
+                    if (v && project && !opportunityHasCompany(project, v)) setProjectFilter('')
+                  }}
+                  placeholder="All companies"
+                  emptyText="No matching company"
+                />
+              </div>
+              <div>
+                <FieldLabel>Project</FieldLabel>
+                <SearchSelect value={projectFilter || null} options={projectOptions} onChange={(v) => setProjectFilter(v ?? '')} placeholder="All projects" emptyText="No matching project" />
+              </div>
+              <div>
+                <FieldLabel>Status</FieldLabel>
+                <SearchSelect value={status || null} options={STATUS_OPTIONS.map((st) => ({ id: st, label: st }))} onChange={(v) => setStatus(v ?? '')} placeholder="All (not deleted)" />
+              </div>
+              <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted hover:text-ink" onClick={clearAll}>
+                <X className="h-3.5 w-3.5" /> Clear Filters
+              </button>
+            </FilterPopover>
+          </>
+        }
       />
 
       <ContentCard plain>
@@ -88,9 +156,13 @@ export function RelationshipsPage() {
                   <InitialsAvatar name={contact.name} size="md" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-navy-900">{contact.name}</span>
-                    <span className="block truncate text-xs text-ink-muted">{[contact.title, contact.company].filter(Boolean).join(' · ') || '—'}</span>
+                    <span className="block truncate text-xs text-ink-muted">{[contact.title, companyName(contact.companyId) ?? contact.company].filter(Boolean).join(' · ') || '—'}</span>
                   </span>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${RELATIONSHIP_STATUS_CHIP[contact.status] ?? RELATIONSHIP_STATUS_CHIP.Inactive}`}>{contact.status}</span>
+                  {contact.deletedAt ? (
+                    <span className="shrink-0 rounded-full bg-[var(--color-danger-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-danger)]">Deleted</span>
+                  ) : (
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${RELATIONSHIP_STATUS_CHIP[contact.status] ?? RELATIONSHIP_STATUS_CHIP.Inactive}`}>{contact.status}</span>
+                  )}
                 </span>
                 <span className="mt-2.5 flex min-w-0 items-center gap-1.5 text-xs text-ink">
                   <Mail className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
@@ -99,6 +171,9 @@ export function RelationshipsPage() {
                 <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-ink">
                   <Phone className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                   <span className="truncate">{contact.phone || '—'}</span>
+                  <span className="ml-auto shrink-0 text-[11px] text-ink-muted" title="Last contact">
+                    {lastContact(contact) ? `Last contact ${formatDate(lastContact(contact))}` : ''}
+                  </span>
                 </span>
                 <span className="mt-auto flex min-w-0 flex-wrap gap-1 overflow-hidden pt-2" style={{ maxHeight: 30 }}>
                   {projects.length ? (

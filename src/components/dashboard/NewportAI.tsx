@@ -7,7 +7,7 @@ import { useData } from '@/data/DataContext'
 import { loadOwnedCollection } from '@/lib/demoStore'
 import { sessionOwnerKey } from '@/lib/ownerKey'
 import { useAuth } from '@/auth/AuthContext'
-import { mockContacts, mockSources, mockCarriers, mockPortfolio } from '@/data/mockModules'
+import { mockContacts, mockSources, mockCarriers, mockPortfolio, type ContactRecord } from '@/data/mockModules'
 
 const SUGGESTED_PROMPTS = [
   'Which deals need attention?',
@@ -39,7 +39,7 @@ export function NewportAI() {
       opportunities,
       // Live saved records, the same ones every page reads.
       tasks: tasks as unknown as Array<Record<string, unknown>>,
-      contacts: loadOwnedCollection('contacts', owner, mockContacts) as unknown as Array<
+      contacts: loadOwnedCollection<ContactRecord>('contacts', owner, mockContacts).filter((c) => !c.deletedAt) as unknown as Array<
         Record<string, unknown>
       >,
       documents: documents as unknown as Array<Record<string, unknown>>,

@@ -52,7 +52,7 @@ export function CompanyEmailsView({ company, contacts, onOpenSaved, navigate }: 
     setParams(p, { replace: true, state: location.state })
   }
   const [search, setSearch] = useSessionState(`company:${company.id}:emailSearch`, '')
-  const people = contacts.filter((c) => c.companyId === company.id)
+  const people = contacts.filter((c) => c.companyId === company.id && !c.deletedAt)
   const contactFor = (emails: string[]) => people.find((c) => c.email && emails.includes(normName(c.email)))
   const saved = useMemo(() => engagements.items.filter((row) => row.companyId === company.id && row.source.kind === 'email').sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)), [engagements.items, company.id])
   const q = search.trim().toLowerCase()

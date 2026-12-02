@@ -55,11 +55,12 @@ export function CompanyProfilePage() {
   const dependencyCount = useMemo(
     () =>
       opportunities.filter((opp) => opportunityHasCompany(opp, companyId)).length +
-      people.length +
+      // Deleted contacts still point at the company until removed permanently, so they count too.
+      contactsApi.items.filter((contact) => contact.companyId === companyId).length +
       tasks.filter((task) => task.companyId === companyId && !task.deletedAt).length +
       engagements.items.filter((row) => row.companyId === companyId).length +
       documents.filter((doc) => doc.companyId === companyId).length,
-    [opportunities, people, tasks, engagements.items, documents, companyId],
+    [opportunities, contactsApi.items, tasks, engagements.items, documents, companyId],
   )
 
   const guarded = (run: () => void) => (tab === 'overview' && overview.current ? overview.current.requestLeave(run) : run())

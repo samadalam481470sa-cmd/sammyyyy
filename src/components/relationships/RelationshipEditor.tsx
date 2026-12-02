@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import { contactProjectIds } from '@/lib/contactProjects'
 import { CONTACT_STATUSES, type ContactRecord } from '@/data/mockModules'
 import { useData } from '@/data/DataContext'
+import { useAuth } from '@/auth/AuthContext'
 import type { ResourceApi } from '@/hooks/useResource'
 import { dealIdFromOpportunity } from '@/lib/dealId'
 import { appendDemoChange } from '@/lib/demoStore'
@@ -105,6 +106,8 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
   ref,
 ) {
   const { opportunities, confirmSaved, logCompanyActivity } = useData()
+  const { user } = useAuth()
+  const [confirmPurge, setConfirmPurge] = useState(false)
   const companiesApi = useCompanies()
   const engagementsApi = useEngagements()
   const guard = useEditorGuard()
@@ -251,7 +254,7 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
   }
 
   const orphaned = (row: ContactRecord) =>
-    contactProjectIds(row).filter((id) => !api.items.some((other) => other.id !== row.id && contactProjectIds(other).includes(id)))
+    contactProjectIds(row).filter((id) => !api.items.some((other) => other.id !== row.id && !other.deletedAt && contactProjectIds(other).includes(id)))
 
   const remove = async () => {
     if (!contact) return
@@ -268,7 +271,8 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
         await api.save(replacement.id, { opportunityIds: ids, opportunityId: ids[0] ?? replacement.opportunityId })
       }
     }
-    await api.remove(current.id)
+    // Soft delete: the person moves to Contacts > Deleted and can be restored with every link intact.
+    await api.save(current.id, { deletedAt: new Date().toISOString(), deletedBy: user?.name ?? 'Newport user' })
     appendDemoChange({
       resourceType: 'contacts',
       resourceId: current.id,
@@ -281,6 +285,28 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
     setReplacementId('')
     dirtyRef.current = false
     onDeleted?.()
+  }
+
+  const restore = async () => {
+    if (!contact) return
+    try {
+      await api.save(contact.id, { deletedAt: null, deletedBy: null })
+      setMessage('Contact restored.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Restore failed')
+    }
+  }
+
+  const purge = async () => {
+    if (!contact) return
+    setConfirmPurge(false)
+    try {
+      await api.remove(contact.id)
+      dirtyRef.current = false
+      onDeleted?.()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Delete failed')
+    }
   }
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
@@ -435,7 +461,20 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
         >
           {saveButtonLabel(saving)}
         </button>
-        {!creating && (
+        {contact?.deletedAt && (
+          <div className="space-y-2 rounded-lg border border-border bg-canvas px-3 py-2" data-testid="relationship-deleted">
+            <p className="text-xs text-ink-muted">
+              Deleted {formatDate(contact.deletedAt)}{contact.deletedBy ? ` by ${contact.deletedBy}` : ''}. It is hidden from every list until restored.
+            </p>
+            <button type="button" disabled={saving} onClick={() => void restore()} className="h-9 w-full rounded-lg bg-navy-900 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-60" data-testid="relationship-restore">
+              Restore Contact
+            </button>
+            <button type="button" disabled={saving} onClick={() => setConfirmPurge(true)} className="h-9 w-full rounded-lg border border-[var(--color-danger)] bg-[var(--color-danger-bg)] text-sm font-semibold text-[var(--color-danger)] disabled:opacity-60" data-testid="relationship-purge">
+              Delete Permanently
+            </button>
+          </div>
+        )}
+        {!creating && !contact?.deletedAt && (
           <button
             type="button"
             data-testid="relationship-delete"
@@ -473,10 +512,18 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
       <ConfirmDialog
         open={confirmDelete}
         title="Delete Contact?"
-        message="This removes the person and their project links. Opportunities and companies stay. If a project would have no contact, choose a replacement first."
+        message="The person moves to Contacts › Deleted, where it can be restored. Opportunities and companies stay. If a project would have no contact, choose a replacement first."
         confirmLabel="Delete Contact"
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => void remove()}
+      />
+      <ConfirmDialog
+        open={confirmPurge}
+        title="Delete Contact Permanently?"
+        message="This removes the person for good and cannot be undone."
+        confirmLabel="Delete Permanently"
+        onCancel={() => setConfirmPurge(false)}
+        onConfirm={() => void purge()}
       />
       {confirmDelete && contact && orphaned(contact).length > 0 && (
         <div className="fixed bottom-6 left-1/2 z-[90] w-80 -translate-x-1/2 rounded-xl border border-border bg-surface p-3 shadow-(--shadow-elevated)">
@@ -484,7 +531,7 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
           <SearchSelect
             value={replacementId}
             placeholder="Replacement contact"
-            options={api.items.filter((item) => item.id !== contact.id).map((item) => ({ id: item.id, label: item.name }))}
+            options={api.items.filter((item) => item.id !== contact.id && !item.deletedAt).map((item) => ({ id: item.id, label: item.name }))}
             onChange={(id) => setReplacementId(id ?? '')}
           />
         </div>

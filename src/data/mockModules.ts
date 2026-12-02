@@ -25,6 +25,9 @@ export interface ContactRecord {
   companyId?: string | null
   /** Manual Last Contact Date. Kept apart from the date derived from engagements so sync never overwrites it. */
   lastContactOverride?: string | null
+  /** Soft delete: hidden everywhere except Contacts > Deleted, where it can be restored. */
+  deletedAt?: string | null
+  deletedBy?: string | null
 }
 
 export interface TaskRecord {

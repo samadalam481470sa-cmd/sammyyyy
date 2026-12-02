@@ -90,7 +90,7 @@ export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityI
   const companyOptions = useMemo(() => [...companiesApi.items].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ id: c.id, label: c.name })), [companiesApi.items])
   const inferred = inferMeetingCompany(form.contactIds, contactsApi.items, form.opportunityId, opportunities)
   if (!form.companyId && inferred.companyId) setForm((f) => ({ ...f, companyId: inferred.companyId }))
-  const contactOptions = useMemo(() => contactsApi.items.map((c) => ({ id: c.id, label: c.name, detail: [c.title, c.company].filter(Boolean).join(' · ') })), [contactsApi.items])
+  const contactOptions = useMemo(() => contactsApi.items.filter((c) => !c.deletedAt).map((c) => ({ id: c.id, label: c.name, detail: [c.title, c.company].filter(Boolean).join(' · ') })), [contactsApi.items])
 
   const leave = () => {
     if (saving) return

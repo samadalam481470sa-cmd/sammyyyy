@@ -99,7 +99,7 @@ export const EngagementDrawer = forwardRef<OpportunityEditorHandle, Props>(funct
   const dirty = JSON.stringify(draft) !== JSON.stringify(base) || pending.length > 0 || suggestions.length > 0
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
-  const companyContacts = contacts.filter((c) => c.companyId === company.id)
+  const companyContacts = contacts.filter((c) => c.companyId === company.id && (!c.deletedAt || draft.participantContactIds.includes(c.id)))
   const contactOptions = companyContacts.map((c) => ({ id: c.id, label: c.name, detail: c.title || c.email || undefined }))
   const projectOptions = opportunitiesForCompany(company.id, opportunities).map((o) => ({ id: o.id, label: o.projectName }))
   const problems = {

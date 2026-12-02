@@ -4,6 +4,8 @@ import type { ContactRecord, TaskRecord } from '@/data/mockModules'
 import type { EngagementRecord } from '@/types/companies'
 import {
   companyMetrics,
+  contactsForCompany,
+  contactsForOpportunity,
   derivedLastContactDate,
   lastContactDisplay,
   opportunitiesForCompany,
@@ -48,6 +50,16 @@ describe('task and project links', () => {
     expect(projectBelongsToCompany('d2', 'c1', deals)).toBe(false)
     expect(projectBelongsToCompany('d1', 'c2', deals)).toBe(true)
     expect(projectBelongsToCompany(null, 'c1', deals)).toBe(true)
+  })
+
+  it('deleted contacts are hidden from company and opportunity contact lists', () => {
+    const people = [
+      { id: 'p1', companyId: 'c1', opportunityId: 'd1' },
+      { id: 'p2', companyId: 'c1', opportunityId: 'd1', deletedAt: '2026-12-01T00:00:00.000Z' },
+      { id: 'p3', companyId: 'c1', opportunityId: null },
+    ] as ContactRecord[]
+    expect(contactsForCompany('c1', people).map((p) => p.id)).toEqual(['p1', 'p3'])
+    expect(contactsForOpportunity('d1', people).map((p) => p.id)).toEqual(['p1'])
   })
 
   it('company tasks include company-only tasks and tasks on its projects', () => {

@@ -39,7 +39,7 @@ export function inferMeetingCompany(contactIds: readonly string[], contacts: rea
 /** Relationship ids whose email exactly matches an Outlook attendee or the organizer. */
 export function matchContactsByEmail(meeting: Pick<CrmMeeting, 'attendees' | 'organizer'>, contacts: ContactRecord[]): string[] {
   const emails = new Set([...meeting.attendees.map((a) => norm(a.email)), norm(meeting.organizer?.email)].filter((e) => e.includes('@')))
-  return contacts.filter((c) => c.email && emails.has(norm(c.email))).map((c) => c.id)
+  return contacts.filter((c) => !c.deletedAt && c.email && emails.has(norm(c.email))).map((c) => c.id)
 }
 
 function draftFrom(m: CrmMeeting, autoContacts: string[] | null): MeetingDraft {
@@ -208,8 +208,9 @@ export function useMeetingController(api: MeetingsApi, meeting: CrmMeeting) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inferred.companyId, current.id])
   const contactOptions = useMemo(
-    () => contactsApi.items.map((c) => ({ id: c.id, label: c.name, detail: [c.title, c.company].filter(Boolean).join(' · ') })),
-    [contactsApi.items],
+    () => contactsApi.items.filter((c) => !c.deletedAt || draft.contactIds.includes(c.id)).map((c) => ({ id: c.id, label: c.name, detail: [c.title, c.company].filter(Boolean).join(' · ') })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contactsApi.items, draft.contactIds],
   )
 
   return {

@@ -181,7 +181,7 @@ export function OpportunityProfilePage() {
   const openTasks = linkedTasks.filter((task) => isUnfinishedTask(task) && !isHistoryTask(task))
   const doneTasks = linkedTasks.filter((task) => !isUnfinishedTask(task) || isHistoryTask(task))
   const contacts = useMemo(
-    () => contactsApi.items.filter((contact) => contactProjectIds(contact).includes(opportunityId)),
+    () => contactsApi.items.filter((contact) => !contact.deletedAt && contactProjectIds(contact).includes(opportunityId)),
     [contactsApi.items, opportunityId],
   )
   const relatedDocs = useMemo(() => documents.filter((doc) => doc.opportunityId === opportunityId), [documents, opportunityId])
