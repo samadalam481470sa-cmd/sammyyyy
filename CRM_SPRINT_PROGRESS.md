@@ -23,6 +23,6 @@ Status keys: DONE · PARTIAL · NOT STARTED · BLOCKED
 | P2 | Engagement (All / Meetings & Notes / Emails / Follow-Ups), attachments + AI, Meeting History company link + publishing, Save email to Records | DONE |
 | P3 | Task company/project linking everywhere, Tasks page columns/filters, company + opportunity Tasks tabs | DONE |
 | P4 | Documents redesign (named entries, drawer, lifecycle dates, versions, company docs), remove Documents page | DONE (old preset-slot records show as entries named after the slot; no data rewrite) |
-| P5 | Dashboard (remove 2 sections, Deals in Pipeline), attention ordering, Opportunities filters + column sort | PARTIAL (shared OpportunityTable + lib/opportunityOrder done; pages not switched yet) |
+| P5 | Dashboard (remove 2 sections, Deals in Pipeline), attention ordering, Opportunities filters + column sort | DONE |
 | P6 | Contacts page filters; Meetings form company/project | PARTIAL (Meetings company/project done) |
 | — | Final checks, PR, manual checklist | NOT STARTED |
