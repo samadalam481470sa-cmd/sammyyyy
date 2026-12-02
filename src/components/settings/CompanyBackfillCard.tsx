@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useData } from '@/data/DataContext'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
-import { useResource } from '@/hooks/useResource'
+import { type ContactRecord } from '@/data/mockModules'
 import { newRecordId, useCompanies } from '@/hooks/useCompanyData'
 import { planCompanyBackfill } from '@/lib/companies'
+import { useContacts } from '@/hooks/useContacts'
 
 /**
  * One-time, previewed setup: each deal's Entity becomes its Acquisition Target company, and contacts
@@ -12,7 +12,7 @@ import { planCompanyBackfill } from '@/lib/companies'
 export function CompanyBackfillCard() {
   const { opportunities, saveOpportunity, logCompanyActivity } = useData()
   const companies = useCompanies()
-  const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
+  const contactsApi = useContacts()
   const [showPlan, setShowPlan] = useState(false)
   const [running, setRunning] = useState(false)
   const [note, setNote] = useState<string | null>(null)

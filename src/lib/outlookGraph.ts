@@ -308,7 +308,7 @@ export async function deltaOutlookFolder(
 }
 
 export async function getOutlookMessage(token: string, id: string, folder: MailFolder): Promise<MailMessage | null> {
-  const select = 'id,subject,body,bodyPreview,from,toRecipients,ccRecipients,bccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,flag'
+  const select = 'id,subject,body,bodyPreview,from,toRecipients,ccRecipients,bccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,flag,conversationId'
   const res = await graphFetch(token, `/me/messages/${encodeURIComponent(id)}?$select=${select}`)
   if (!res.ok) return null
   const json = (await res.json()) as GraphMessage
@@ -639,6 +639,11 @@ export async function outlookThreadUpTo(token: string, threadId: string, uptoIso
     .map((row) => toMail(row, 'archive'))
     .filter((row): row is MailMessage => row != null && row.at <= uptoIso)
     .sort((a, b) => a.at.localeCompare(b.at))
+}
+
+/** Every message of a conversation this mailbox can read (inbox, sent, archive…), oldest first. */
+export async function outlookConversation(token: string, threadId: string): Promise<MailMessage[]> {
+  return outlookThreadUpTo(token, threadId, '9999-12-31T23:59:59Z')
 }
 
 /** An attachment's bytes, for copying into the shared file store when a user saves an email. */

@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
-import { useResource, type ResourceApi } from '@/hooks/useResource'
+import { type ContactRecord } from '@/data/mockModules'
+import { type ResourceApi } from '@/hooks/useResource'
 import { CreationDrawer } from '@/components/shared/CreationDrawer'
 import type { OpportunityEditorHandle } from '@/components/shared/EditorGuardContext'
 import { RelationshipEditor } from '@/components/relationships/RelationshipEditor'
+import { useContacts } from '@/hooks/useContacts'
 
 interface NewRelationshipDrawerProps {
   open: boolean
@@ -46,7 +47,7 @@ function Drawer({ open, onClose, onCreated, api, seedProjectIds, lockCompanyId, 
 }
 
 function DrawerWithOwnApi(props: NewRelationshipDrawerProps) {
-  const api = useResource<ContactRecord>('contacts', mockContacts)
+  const api = useContacts()
   return <Drawer {...props} api={api} />
 }
 

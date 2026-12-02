@@ -49,6 +49,8 @@ export interface DemoResetPlan {
     opportunities: Opportunity[]
     contacts: ContactRecord[]
     tasks: TaskRecord[]
+    /** Optional: engagements to rewrite (e.g. detaching removed contacts). */
+    engagements?: EngagementRecord[]
   }
   remove: {
     companies: string[]

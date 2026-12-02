@@ -11,11 +11,28 @@ function storageKey(userId: string) {
  * Merge newly added nav ids into a saved order near their default neighbors.
  * Always keeps `dashboard` first when present in defaults.
  */
+/** Earlier built-in default orders. A saved order that is just one of these was never customized. */
+const LEGACY_DEFAULTS: string[][] = [
+  ['dashboard', 'opportunities', 'deal-leads', 'companies', 'relationships', 'tasks', 'documents', 'email', 'reports', 'meetings', 'security'],
+  ['dashboard', 'opportunities', 'deal-leads', 'relationships', 'tasks', 'documents', 'email', 'reports', 'meetings', 'security'],
+  ['dashboard', 'opportunities', 'relationships', 'tasks', 'documents', 'email', 'reports', 'meetings', 'security'],
+]
+
+/** True when a saved order only repeats an old default (with pages added or removed since). */
+export function isLegacyDefaultOrder(saved: readonly string[]): boolean {
+  return LEGACY_DEFAULTS.some((legacy) => {
+    const common = saved.filter((id) => legacy.includes(id))
+    return common.length >= 3 && common.join('|') === legacy.filter((id) => common.includes(id)).join('|') && saved.every((id) => legacy.includes(id) || id === 'companies')
+  })
+}
+
 export function mergeNavOrderWithDefaults(
   defaultIds: string[],
   saved: string[] | null | undefined,
 ): string[] {
   if (!saved?.length) return defaultIds
+  // Nobody chose the old default: move them to the new one. Real customizations are kept.
+  if (isLegacyDefaultOrder(saved)) return defaultIds
 
   // Corrupted / experimental orders (Meetings or Security first) → fall back to defaults
   if (defaultIds[0] === 'dashboard' && saved[0] !== 'dashboard') {

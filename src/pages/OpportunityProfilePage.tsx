@@ -12,8 +12,6 @@ import { useCrmMeetings } from '@/hooks/useCrmMeetings'
 import { useData } from '@/data/DataContext'
 import { useDealLeads } from '@/hooks/useDealLeads'
 import { badgeClass, stageBadge, statusBadge } from '@/utils/badges'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
-import { useResource } from '@/hooks/useResource'
 import { primaryDealWarning } from '@/lib/attention'
 import { statusStageConflict } from '@/lib/statusHistory'
 import { dealIdFromOpportunity } from '@/lib/dealId'
@@ -32,6 +30,7 @@ import { NewTaskDrawer } from '@/components/tasks/NewTaskDrawer'
 import { TaskEditor } from '@/components/tasks/TaskEditor'
 import { TaskSections } from '@/components/tasks/TaskSections'
 import { pickMostUrgentTask } from '@/lib/nextAction'
+import { useContacts } from '@/hooks/useContacts'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -77,7 +76,7 @@ export function OpportunityProfilePage() {
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const { opportunities, tasks, documents, activity, saveOpportunity, loading } = useData()
-  const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
+  const contactsApi = useContacts()
   const opportunity = opportunities.find((row) => row.id === opportunityId) ?? null
 
   const tabParam = params.get('tab')

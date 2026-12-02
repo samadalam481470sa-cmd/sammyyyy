@@ -100,7 +100,7 @@ export function OpportunityTable({ rows, showDealId = true, showCompany = true, 
     {
       key: 'projectName',
       label: 'Project Name',
-      width: showDealId ? 'w-[10%]' : 'w-[13%]',
+      width: showDealId ? 'w-[10%]' : 'w-[16%]',
       // Without a Deal ID column the warning sits beside the name; the cell is a plain flex row (no
       // truncate on the cell itself) so the icon lines up exactly like the Deal ID cell does.
       className: showDealId ? 'truncate px-2 py-2.5 font-medium text-ink' : 'overflow-hidden py-2.5 pr-2 pl-5 font-medium text-ink',
@@ -108,9 +108,13 @@ export function OpportunityTable({ rows, showDealId = true, showCompany = true, 
         showDealId ? (
           row.opp.projectName
         ) : (
+          // Fixed icon slot at the end of the cell: every warning lines up in one column whatever the
+          // name's length, and a long name truncates before the slot instead of pushing the icon.
           <span className="flex min-w-0 items-center gap-1.5 leading-5">
-            <span className="min-w-0 truncate" title={row.opp.projectName}>{row.opp.projectName}</span>
-            <WarningTriangle warning={rowWarning(row)} className="self-center" />
+            <span className="min-w-0 flex-1 truncate" title={row.opp.projectName}>{row.opp.projectName}</span>
+            <span className="inline-flex h-5 w-4 shrink-0 items-center justify-center" data-testid="pipeline-warning-slot">
+              <WarningTriangle warning={rowWarning(row)} />
+            </span>
           </span>
         ),
     },

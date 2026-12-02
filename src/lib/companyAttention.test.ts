@@ -34,3 +34,29 @@ describe('company attention', () => {
     expect(out.items[2].names).toEqual(['Project d3'])
   })
 })
+
+import { compareCompaniesByAttention, visibleCompanyAttention, type CompanyAttention } from './companyAttention'
+
+describe('Relationships default order', () => {
+  const att = (kind: 'overdue' | 'noLead' | 'noNextAction' | 'dueSoon' | null, extra: Partial<CompanyAttention> = {}): CompanyAttention => {
+    const item = kind ? { level: 'red' as const, kind, label: kind, detail: '', names: [] } : null
+    return { items: item ? [item] : [], top: item, maxOverdueDays: 0, soonestDue: null, ...extra }
+  }
+  const row = (id: string, status: string, createdAt: string, attention: CompanyAttention) => ({ company: { id, status, createdAt }, attention: visibleCompanyAttention({ status }, attention) })
+  it('orders by strongest issue, most overdue first, then due soonest, then oldest created; inactive last', () => {
+    const rows = [
+      row('healthy-old', 'Active', '2026-01-01', att(null)),
+      row('inactive-overdue', 'Inactive', '2025-01-01', att('overdue', { maxOverdueDays: 40 })),
+      row('soon-late', 'Active', '2026-01-01', att('dueSoon', { soonestDue: '2026-12-08' })),
+      row('overdue-3', 'Active', '2026-03-01', att('overdue', { maxOverdueDays: 3 })),
+      row('nolead', 'Active', '2026-02-01', att('noLead')),
+      row('overdue-12', 'Active', '2026-05-01', att('overdue', { maxOverdueDays: 12 })),
+      row('soon-early', 'Active', '2026-06-01', att('dueSoon', { soonestDue: '2026-12-04' })),
+      row('nonext', 'Active', '2026-01-01', att('noNextAction')),
+      row('dnc', 'Do Not Contact', '2024-01-01', att(null)),
+      row('healthy-new', 'Active', '2026-09-01', att(null)),
+    ]
+    expect([...rows].sort(compareCompaniesByAttention).map((r) => r.company.id)).toEqual(['overdue-12', 'overdue-3', 'nolead', 'nonext', 'soon-early', 'soon-late', 'healthy-old', 'healthy-new', 'dnc', 'inactive-overdue'])
+    expect(rows[1].attention.top).toBeNull()
+  })
+})

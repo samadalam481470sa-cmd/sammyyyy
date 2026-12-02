@@ -1,3 +1,20 @@
+# Polish sprint (Dec 2026): counts, email thread, sidebar, old contacts, Relationships cards
+
+Branch `sprint/dec-2026-polish` (from merged PR #14).
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Company Profile tab counts + Engagement view counts (`lib/companyCounts.ts`) | DONE |
+| 2 | Email page: full conversation for deep links, "Loading email…" spinner, error + Retry | DONE |
+| 3 | New Document: no false duplicate-name warning while saving | DONE |
+| 4 | Deals in Pipeline warning icons in one aligned column (verified in a rendered harness) | DONE |
+| 5 | Default sidebar order; untouched old defaults migrate, custom orders kept | DONE |
+| 6 | Old sample contacts: root cause fixed (`useContacts`, no mock re-merge) + Settings › Old Sample Contacts preview/apply | DONE (code). NOT APPLIED |
+| 7 | Relationships 3×3 cards fill the space; Linked NWP / Linked PF EBITDA | DONE |
+| 8 | Relationships default order by attention (`compareCompaniesByAttention`) | DONE |
+
+---
+
 # Follow-up sprint (Dec 2026): demo data, engagement navigation, UI fixes
 
 Branch `sprint/dec-2026-followup` (from merged PR #13). Status per priority:

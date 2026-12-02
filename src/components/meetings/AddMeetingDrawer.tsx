@@ -5,8 +5,6 @@ import { inferMeetingCompany } from '@/components/meetings/useMeetingController'
 import { ChevronDown, Loader2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthContext'
 import { useData } from '@/data/DataContext'
-import { useResource } from '@/hooks/useResource'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
 import { CenteredModal, ModalHeader } from '@/components/shared/Overlay'
 import { SearchSelect } from '@/components/shared/SearchSelect'
 import { MultiSearchSelect } from '@/components/shared/MultiSearchSelect'
@@ -17,6 +15,7 @@ import { TRANSCRIPT_ACCEPT, TRANSCRIPT_MAX_BYTES, transcriptFormat } from '@/lib
 import { todayDateInput } from '@/lib/calendarDate'
 import { emptySummary, type CrmMeeting } from '@/types/crmMeeting'
 import type { MeetingsApi } from '@/components/meetings/useMeetingController'
+import { useContacts } from '@/hooks/useContacts'
 
 const userZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago'
 
@@ -59,7 +58,7 @@ export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityI
   const { opportunities } = useData()
   const companiesApi = useCompanies()
   const seedCompanyId = seedCompanyProp ?? (seedOpportunityId ? targetCompanyId(opportunities.find((o) => o.id === seedOpportunityId)) : null)
-  const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
+  const contactsApi = useContacts()
   const [form, setForm] = useState(() => blank(seedOpportunityId, seedCompanyId))
   const [file, setFile] = useState<File | null>(null)
   const [more, setMore] = useState(false)

@@ -3,8 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Download, ExternalLink, Link2, MoreHorizontal, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { useCrmMeetings } from '@/hooks/useCrmMeetings'
 import { useData } from '@/data/DataContext'
-import { useResource } from '@/hooks/useResource'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
 import { MeetingDrawer } from '@/components/meetings/MeetingDrawer'
 import { AddMeetingDrawer } from '@/components/meetings/AddMeetingDrawer'
 import { saveBlob } from '@/components/meetings/MeetingPanels'
@@ -21,6 +19,7 @@ import { inPeriod, resolvePeriod, type PeriodFilter } from '@/lib/reports'
 import { readTranscriptSource } from '@/lib/crmMeetings'
 import { TRANSCRIPT_ACCEPT } from '@/lib/transcript'
 import { meetingTitle, type CrmMeeting } from '@/types/crmMeeting'
+import { useContacts } from '@/hooks/useContacts'
 
 const KEY = 'meeting-history'
 
@@ -29,7 +28,7 @@ export function MeetingHistoryPage() {
   const navigate = useNavigate()
   const api = useCrmMeetings()
   const { opportunities } = useData()
-  const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
+  const contactsApi = useContacts()
   const [search, setSearch] = useSessionState(`${KEY}:search`, '')
   const [period, setPeriod] = useSessionState<PeriodFilter>(`${KEY}:period`, { kind: 'all' })
   const [oppFilter, setOppFilter] = useSessionState(`${KEY}:opp`, '')

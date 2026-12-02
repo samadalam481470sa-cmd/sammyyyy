@@ -1541,6 +1541,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       ['opportunities', plan.upsert.opportunities],
       ['contacts', plan.upsert.contacts],
       ['tasks', plan.upsert.tasks],
+      ['engagements', plan.upsert.engagements ?? []],
     ]
     // Dependents go first and companies last, so a company is only removed once nothing points at it.
     const removals: [WorkspaceCollection, string[]][] = [
