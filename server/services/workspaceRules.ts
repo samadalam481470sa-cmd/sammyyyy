@@ -65,3 +65,70 @@ export function changedFields(before: Row | null, after: Row | null): string[] {
   const keys = new Set([...Object.keys(before), ...Object.keys(after)])
   return [...keys].filter((key) => key !== 'id' && JSON.stringify(before[key]) !== JSON.stringify(after[key])).sort()
 }
+
+// ── Company links ───────────────────────────────────────────────────────────
+
+/** Reads a live (not deleted) shared record, or null. */
+export type LiveRecord = (collection: string, id: string) => Row | null
+
+const str = (value: unknown) => (typeof value === 'string' && value.trim() ? value : null)
+const ids = (value: unknown): string[] => (Array.isArray(value) ? value.map(String).filter(Boolean) : [])
+const linkIds = (row: Row | null): string[] =>
+  Array.isArray(row?.companyLinks) ? (row!.companyLinks as Row[]).map((link) => String(link?.companyId ?? '')).filter(Boolean) : []
+
+/** The opportunity lists this company among its links. */
+export function opportunityLinksCompany(opportunity: Row | null, companyId: string): boolean {
+  return linkIds(opportunity).includes(companyId)
+}
+
+/**
+ * Company/project consistency the server enforces. Only references a change adds are checked, so
+ * older records keep loading and saving while they still carry legacy links.
+ * Returns a plain-language reason when the change must be refused.
+ */
+export function companyLinkProblem(collection: string, incoming: Row | null, existing: Row | null, live: LiveRecord): string | null {
+  if (!incoming) return null
+  const missingCompany = (id: string | null) => Boolean(id) && !live('companies', id!)
+  const changed = (field: string) => !existing || JSON.stringify(existing[field] ?? null) !== JSON.stringify(incoming[field] ?? null)
+
+  if (collection === 'opportunities') {
+    const before = new Set(linkIds(existing))
+    if (linkIds(incoming).some((id) => !before.has(id) && missingCompany(id))) return 'That company no longer exists. Refresh and choose another company.'
+    return null
+  }
+  if (collection === 'contacts') {
+    const companyId = str(incoming.companyId)
+    if (changed('companyId') && missingCompany(companyId)) return 'That company no longer exists. Refresh and choose another company.'
+    if (!companyId) return null
+    const before = new Set([...ids(existing?.opportunityIds), ...(existing?.opportunityId ? [String(existing.opportunityId)] : [])])
+    const companyChanged = changed('companyId')
+    const after = [...ids(incoming.opportunityIds), ...(incoming.opportunityId ? [String(incoming.opportunityId)] : [])]
+    const bad = after.filter((id) => (companyChanged || !before.has(id)) && !opportunityLinksCompany(live('opportunities', id), companyId))
+    return bad.length ? 'A contact can only be linked to projects of its own company.' : null
+  }
+  if (collection === 'tasks' || collection === 'engagements' || collection === 'followUps') {
+    const companyId = str(incoming.companyId)
+    if (collection !== 'tasks' && !companyId) return 'Choose a company.'
+    if (changed('companyId') && missingCompany(companyId)) return 'That company no longer exists. Refresh and choose another company.'
+    const opportunityId = str(incoming.opportunityId)
+    if (companyId && opportunityId && (changed('companyId') || changed('opportunityId')) && !opportunityLinksCompany(live('opportunities', opportunityId), companyId)) {
+      return 'The linked project must belong to the selected company.'
+    }
+    if (collection === 'followUps' && changed('engagementId') && !live('engagements', String(incoming.engagementId ?? ''))) return 'That engagement no longer exists.'
+    return null
+  }
+  if (collection === 'documents') {
+    const companyId = str(incoming.companyId)
+    return changed('companyId') && missingCompany(companyId) ? 'That company no longer exists. Refresh and choose another company.' : null
+  }
+  return null
+}
+
+/** Records that still point at a company. A company with any of these cannot be deleted. */
+export function companyDependencies(companyId: string, rows: { opportunities: Row[]; contacts: Row[]; tasks: Row[]; engagements: Row[]; documents: Row[] }): number {
+  let total = rows.opportunities.filter((opp) => opportunityLinksCompany(opp, companyId)).length
+  for (const key of ['contacts', 'tasks', 'engagements', 'documents'] as const) {
+    total += rows[key].filter((row) => row.companyId === companyId && !row.deletedAt).length
+  }
+  return total
+}

@@ -279,3 +279,44 @@ describe('server copies', () => {
     expect(res.status).toBe(403)
   })
 })
+
+describe('company links', () => {
+  const company = (id: string) => ({ collection: 'companies', id, data: { name: id, organizationType: 'Carrier', classification: 'Prospect', status: 'Active' }, baseRev: 0 })
+  const opp = (id: string, companyIds: string[], baseRev = 0) => ({ collection: 'opportunities', id, data: { projectName: id, companyLinks: companyIds.map((companyId) => ({ companyId, role: 'Other' })) }, baseRev })
+
+  it('accepts a company, a deal linked to it, and a task for both in one save', async () => {
+    const res = await send(userA, [company('co-a'), opp('op-a', ['co-a']), { collection: 'tasks', id: 't-co-a', data: { action: 'Call', companyId: 'co-a', opportunityId: 'op-a' }, baseRev: 0 }])
+    expect(res.applied).toHaveLength(3)
+    expect(res.blocked).toHaveLength(0)
+  })
+
+  it('refuses a task whose project belongs to another company', async () => {
+    await send(userA, [company('co-b'), opp('op-b', ['co-b'])])
+    const res = await send(userA, [{ collection: 'tasks', id: 't-cross', data: { action: 'x', companyId: 'co-a', opportunityId: 'op-b' }, baseRev: 0 }])
+    expect(res.applied).toHaveLength(0)
+    expect(res.blocked[0].reason).toMatch(/must belong to the selected company/)
+  })
+
+  it('refuses a link to a company that does not exist, and a contact linked to another company\'s project', async () => {
+    const dead = await send(userA, [opp('op-dead', ['co-missing'])])
+    expect(dead.blocked).toHaveLength(1)
+    const contact = await send(userA, [{ collection: 'contacts', id: 'c-cross', data: { name: 'Pat', companyId: 'co-a', opportunityIds: ['op-b'] }, baseRev: 0 }])
+    expect(contact.blocked[0].reason).toMatch(/own company/)
+  })
+
+  it('a company still in use cannot be deleted; an unused one can', async () => {
+    const used = await send(userA, [{ collection: 'companies', id: 'co-a', data: null, baseRev: 1 }])
+    expect(used.applied).toHaveLength(0)
+    expect(used.blocked[0].reason).toMatch(/still has linked/)
+    await send(userA, [company('co-free')])
+    const free = await send(userA, [{ collection: 'companies', id: 'co-free', data: null, baseRev: 1 }])
+    expect(free.applied).toHaveLength(1)
+  })
+
+  it('an engagement needs a company, and its project must be that company\'s', async () => {
+    const none = await send(userA, [{ collection: 'engagements', id: 'e-none', data: { type: 'Call' }, baseRev: 0 }])
+    expect(none.blocked[0].reason).toMatch(/Choose a company/)
+    const ok = await send(userA, [{ collection: 'engagements', id: 'e-ok', data: { type: 'Call', companyId: 'co-a', opportunityId: 'op-a' }, baseRev: 0 }])
+    expect(ok.applied).toHaveLength(1)
+  })
+})

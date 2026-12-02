@@ -97,6 +97,8 @@ export interface Opportunity {
   seedDates?: boolean
   /** Last saved change to this record (ISO). */
   updatedAt?: string
+  /** Companies linked to this deal (target, introducing broker, bank…). Canonical company ids. */
+  companyLinks?: { companyId: string; role: string }[]
 }
 
 export interface ClosingSnapshot {
