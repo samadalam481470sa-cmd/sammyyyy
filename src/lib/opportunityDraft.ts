@@ -50,6 +50,8 @@ export interface OpportunityDraft {
   closedAt: string | null
   /** Business creation date as YYYY-MM-DD in the user's time zone; saved to createdAt. */
   createdDate: string | null
+  /** Linked companies and their roles on this deal. */
+  companyLinks: { companyId: string; role: string }[]
 }
 
 /** The local calendar day of a stored createdAt, or null when none is recorded. */
@@ -103,6 +105,7 @@ export function snapshotOpportunityDraft(record: Opportunity): OpportunityDraft 
     diligenceNotes: record.diligenceNotes ?? '',
     closedAt: record.closedAt ?? null,
     createdDate: createdDateInput(record.createdAt),
+    companyLinks: (record.companyLinks ?? []).map((link) => ({ companyId: link.companyId, role: link.role })),
   }
 }
 
@@ -146,5 +149,6 @@ export function opportunityDraftPatch(
     }
   }
   if (draft.createdDate && draft.createdDate !== saved.createdDate) patch.createdAt = createdAtFromInput(draft.createdDate)
+  if (JSON.stringify(saved.companyLinks ?? []) !== JSON.stringify(draft.companyLinks ?? [])) patch.companyLinks = (draft.companyLinks ?? []).map((link) => ({ ...link }))
   return patch
 }

@@ -84,7 +84,7 @@ export function MeetingsPage() {
 
   const savedByEvent = useMemo(() => new Map(api.meetings.filter((m) => m.outlookEventId).map((m) => [m.outlookEventId!, m])), [api.meetings])
   const history = useMemo(
-    () => api.meetings.filter((m) => m.opportunityId && new Date(m.start).getTime() <= Date.now()).sort((a, b) => b.start.localeCompare(a.start)),
+    () => api.meetings.filter((m) => (m.companyId || m.opportunityId) && new Date(m.start).getTime() <= Date.now()).sort((a, b) => b.start.localeCompare(a.start)),
     [api.meetings],
   )
   const upcoming = useMemo(() => {

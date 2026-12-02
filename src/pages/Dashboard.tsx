@@ -4,9 +4,8 @@ import { TopHeader } from '@/components/layout/TopHeader'
 import { StatusFilter } from '@/components/dashboard/StatusFilter'
 import { KPIRow } from '@/components/dashboard/KPIRow'
 import { PipelineOverview } from '@/components/dashboard/PipelineOverview'
-import { PriorityDealsTable } from '@/components/dashboard/PriorityDealsTable'
-import { PriorityTasks } from '@/components/dashboard/PriorityTasks'
-import { AttentionAlerts } from '@/components/dashboard/AttentionAlerts'
+import { DealsInPipeline, DEALS_IN_PIPELINE_LIMIT } from '@/components/dashboard/DealsInPipeline'
+import { opportunityRowState, sortOpportunityRows } from '@/lib/opportunityOrder'
 import { RecentActivity } from '@/components/dashboard/RecentActivity'
 import { QuickActions } from '@/components/dashboard/QuickActions'
 import { NewportAI } from '@/components/dashboard/NewportAI'
@@ -33,10 +32,9 @@ import {
   filterDashboardOpportunities,
   hasActiveFilters,
 } from '@/utils/dashboard'
-import { attentionRows, rankOpportunitiesByNextAction, uniqueAttentionCount } from '@/lib/attention'
+import { uniqueAttentionCount } from '@/lib/attention'
 import { useRestorableSelection, useRestoringFromProfile, useSessionState } from '@/hooks/useSessionState'
 import { useActivityArchive } from '@/lib/activityArchive'
-import { rankWeekPriorityTasks } from '@/lib/taskSort'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 
 const DEFAULT_FILTERS: DashboardFilters = {
@@ -127,20 +125,17 @@ export function Dashboard() {
 
   const pipeline = useMemo(() => computePipelineByStage(filtered), [filtered])
 
-  const tableRows = useMemo(
-    () => rankOpportunitiesByNextAction(filtered, tasks).slice(0, 8),
-    [filtered, tasks],
+  // Deals in Pipeline stays empty until a status, stage or Needs Attention filter (or a search) is chosen.
+  const pipelineChosen = filters.status !== 'All Deals' || filters.stage != null || Boolean(filters.search.trim())
+  const pipelineRows = useMemo(
+    () => (pipelineChosen ? sortOpportunityRows(filtered.map((opp) => opportunityRowState(opp, tasks)), null) : null),
+    [pipelineChosen, filtered, tasks],
   )
-
-  // Same eligibility as Tasks & Follow-Ups (paused tasks of inactive deals never appear here).
-  const weekTasks = useMemo(() => rankWeekPriorityTasks(tasks, new Date(), opportunities).slice(0, 7), [tasks, opportunities])
 
   const allActivity = useMemo(
     () => [...activity].sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
     [activity],
   )
-
-  const attention = useMemo(() => attentionRows(opportunities, tasks), [opportunities, tasks])
 
   const setStatus = (status: DashboardFilters['status']) => {
     setFilters((prev) => ({
@@ -194,15 +189,18 @@ export function Dashboard() {
       setActivityNotice('This document was removed from the CRM.')
       return
     }
+    if (!doc.opportunityId && doc.companyId) {
+      setActivityOpen(false)
+      void navigate(`/companies/${encodeURIComponent(doc.companyId)}?tab=documents&doc=${encodeURIComponent(id)}`)
+      return
+    }
     const opportunityId = doc.opportunityId ?? item.projectId
     if (!opportunityId || !opportunities.some((row) => row.id === opportunityId)) {
       setActivityNotice('The linked opportunity for this document is no longer available.')
       return
     }
     setActivityOpen(false)
-    void navigate(
-      `/documents?select=${encodeURIComponent(opportunityId)}&doc=${encodeURIComponent(id)}`,
-    )
+    void navigate(`/opportunities/${encodeURIComponent(opportunityId)}?tab=documents&doc=${encodeURIComponent(id)}`)
   }
 
   return (
@@ -231,16 +229,12 @@ export function Dashboard() {
             onSelectStage={setStage}
           />
 
-          <PriorityDealsTable opportunities={tableRows} onSelect={setSelected} />
-
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
-            <PriorityTasks
-              tasks={weekTasks}
-              onProjectClick={openById}
-              onViewAll={() => void navigate('/tasks?filter=all')}
-            />
-            <AttentionAlerts rows={attention} onProjectClick={openById} onViewAll={() => void navigate('/opportunities?attention=1')} />
-          </div>
+          <DealsInPipeline
+            rows={pipelineRows ? pipelineRows.slice(0, DEALS_IN_PIPELINE_LIMIT) : null}
+            total={pipelineRows?.length ?? 0}
+            onOpen={openById}
+            onViewAll={() => void navigate(filters.status === 'Needs Attention' ? '/opportunities?attention=1' : '/opportunities')}
+          />
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
             <div className="lg:col-span-1">

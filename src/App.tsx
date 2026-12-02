@@ -8,11 +8,12 @@ import { LoginPage } from '@/pages/LoginPage'
 import { OpportunitiesPage } from '@/pages/OpportunitiesPage'
 import { SecurityPage } from '@/pages/SecurityPage'
 import { RelationshipsPage } from '@/pages/RelationshipsPage'
+import { CompaniesPage } from '@/pages/CompaniesPage'
+import { CompanyProfilePage } from '@/pages/CompanyProfilePage'
 import { DealLeadsPage } from '@/pages/DealLeadsPage'
 import { TasksPage } from '@/pages/TasksPage'
 import { EmailPage } from '@/pages/EmailPage'
 import { OpportunityProfilePage } from '@/pages/OpportunityProfilePage'
-import { DocumentsPage } from '@/pages/DocumentsPage'
 import { ReportsPage } from '@/pages/ReportsPage'
 import { MeetingsPage } from '@/pages/MeetingsPage'
 import { MeetingHistoryPage } from '@/pages/MeetingHistoryPage'
@@ -43,6 +44,8 @@ export default function App() {
               <Route path="opportunities/:opportunityId" element={<OpportunityProfilePage />} />
               <Route path="projects" element={<Navigate to="/opportunities" replace />} />
               <Route path="deal-leads" element={<DealLeadsPage />} />
+              <Route path="companies" element={<CompaniesPage />} />
+              <Route path="companies/:companyId" element={<CompanyProfilePage />} />
               <Route path="relationships" element={<RelationshipsPage />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="tasks/history" element={<TaskHistoryPage />} />
@@ -50,7 +53,8 @@ export default function App() {
               <Route path="carriers" element={<Navigate to="/relationships" replace />} />
               <Route path="email" element={<EmailPage />} />
               <Route path="portfolio" element={<Navigate to="/" replace />} />
-              <Route path="documents" element={<DocumentsPage />} />
+              {/* Documents now live on Company and Opportunity profiles (Dec 2026). */}
+              <Route path="documents" element={<Navigate to="/companies" replace />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="meetings" element={<MeetingsPage />} />
               <Route path="meetings/history" element={<MeetingHistoryPage />} />

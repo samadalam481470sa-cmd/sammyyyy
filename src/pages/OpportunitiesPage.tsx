@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, X } from 'lucide-react'
 import { useData } from '@/data/DataContext'
@@ -6,15 +6,17 @@ import { OpportunityEditor, type OpportunityEditorHandle } from '@/components/sh
 import { OpportunityCreateForm } from '@/components/shared/OpportunityCreateForm'
 import { WarningTriangle } from '@/components/shared/WarningTriangle'
 import { ProfileLinkButton } from '@/components/profile/ProfileLinkButton'
-import { InitialsAvatar, SideDrawer } from '@/components/shared/Overlay'
-import { ContentCard, FieldLabel, FilterPopover, PageShell, PageTitleBar, PageToolbar, PrimaryButton, RecordCount, SearchBox, SegmentButtons } from '@/components/shared/PageChrome'
+import { SideDrawer } from '@/components/shared/Overlay'
+import { ContentCard, FieldLabel, FilterPopover, PageShell, PageTitleBar, PageToolbar, PrimaryButton, RecordCount, SearchBox } from '@/components/shared/PageChrome'
 import { SearchSelect } from '@/components/shared/SearchSelect'
+import { OpportunityTable, rowWarning } from '@/components/opportunities/OpportunityTable'
 import { ACQUISITION_STAGES, OPPORTUNITY_STATUSES } from '@/data/constants'
 import { formatCurrency, formatDate } from '@/utils/dashboard'
 import { badgeClass, stageBadge, statusBadge } from '@/utils/badges'
 import { dealIdFromOpportunity } from '@/lib/dealId'
-import { primaryDealWarning } from '@/lib/attention'
-import { resolveNextAction } from '@/lib/nextAction'
+import { opportunityHasCompany } from '@/lib/companies'
+import { opportunityRowState, sortOpportunityRows, type OpportunitySort } from '@/lib/opportunityOrder'
+import { useCompanies } from '@/hooks/useCompanyData'
 import { paginate } from '@/lib/paginate'
 import { useFitRows } from '@/hooks/useFitRows'
 import { useDealLeads } from '@/hooks/useDealLeads'
@@ -26,9 +28,11 @@ import type { AcquisitionStage, OpportunityStatus } from '@/types'
 type StatusChip = 'All' | OpportunityStatus
 
 const KEY = 'opportunities'
+const day = (value: string | null | undefined) => String(value ?? '').slice(0, 10)
 
 export function OpportunitiesPage() {
   const { opportunities, tasks, loading, saveOpportunity } = useData()
+  const companies = useCompanies()
   const [params, setParams] = useSearchParams()
   const [selectedId, setSelectedId] = useRestorableSelection(KEY)
   const [search, setSearch] = useSessionState(`${KEY}:search`, '')
@@ -36,6 +40,11 @@ export function OpportunitiesPage() {
   const [stageFilter, setStageFilter] = useSessionState<AcquisitionStage | ''>(`${KEY}:stage`, '')
   const [ownerFilter, setOwnerFilter] = useSessionState(`${KEY}:owner`, '')
   const [needsAttentionOnly, setNeedsAttentionOnly] = useSessionState(`${KEY}:attention`, false)
+  const [companyFilter, setCompanyFilter] = useSessionState(`${KEY}:company`, '')
+  const [projectFilter, setProjectFilter] = useSessionState(`${KEY}:project`, '')
+  const [dueFrom, setDueFrom] = useSessionState(`${KEY}:dueFrom`, '')
+  const [dueTo, setDueTo] = useSessionState(`${KEY}:dueTo`, '')
+  const [sort, setSort] = useSessionState<OpportunitySort | null>(`${KEY}:sort`, null)
   const [pageState, setPageState] = useSessionState(`${KEY}:page`, { key: '', page: 1 })
   const [createOpen, setCreateOpen] = useState(false)
   const editorRef = useRef<OpportunityEditorHandle>(null)
@@ -66,32 +75,41 @@ export function OpportunitiesPage() {
     })
     return [...names].sort()
   }, [leads, opportunities])
-
-  const rows = useMemo(
+  const companyOptions = useMemo(() => [...companies.items].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ id: c.id, label: c.name })), [companies.items])
+  const projectOptions = useMemo(
     () =>
       [...opportunities]
+        .filter((o) => o.projectName.trim() && (!companyFilter || opportunityHasCompany(o, companyFilter)))
         .sort((a, b) => (a.projectNumber ?? 0) - (b.projectNumber ?? 0))
-        .map((o) => ({ o, next: resolveNextAction(o, tasks), warning: primaryDealWarning(o, tasks) })),
-    [opportunities, tasks],
+        .map((o) => ({ id: o.id, label: `${o.projectName} (${dealIdFromOpportunity(o)})` })),
+    [opportunities, companyFilter],
   )
+
+  const rows = useMemo(() => opportunities.map((o) => opportunityRowState(o, tasks)), [opportunities, tasks])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return rows.filter(({ o, next }) => {
+    const list = rows.filter((row) => {
+      const o = row.opp
       if (statusFilter !== 'All' && o.status !== statusFilter) return false
       if (stageFilter && o.stage !== stageFilter) return false
       if (ownerFilter === '__unassigned' ? Boolean(o.dealLead?.trim()) : ownerFilter && o.dealLead !== ownerFilter) return false
       if (needsAttentionOnly && !o.needsAttention) return false
+      if (companyFilter && !opportunityHasCompany(o, companyFilter)) return false
+      if (projectFilter && o.id !== projectFilter) return false
+      if (dueFrom && (!row.nextActionDate || day(row.nextActionDate) < dueFrom)) return false
+      if (dueTo && (!row.nextActionDate || day(row.nextActionDate) > dueTo)) return false
       if (q) {
-        const hay = `${dealIdFromOpportunity(o)} ${o.projectName} ${o.entityName} ${o.dealLead || 'unassigned'} ${next.nextAction ?? ''}`.toLowerCase()
+        const hay = `${dealIdFromOpportunity(o)} ${o.projectName} ${o.entityName} ${o.dealLead || 'unassigned'} ${row.nextAction ?? ''}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
     })
-  }, [rows, search, statusFilter, stageFilter, ownerFilter, needsAttentionOnly])
+    return sortOpportunityRows(list, sort)
+  }, [rows, search, statusFilter, stageFilter, ownerFilter, needsAttentionOnly, companyFilter, projectFilter, dueFrom, dueTo, sort])
 
   // Filters apply before paging; a filter change returns to page 1, Back keeps the page.
-  const filterKey = JSON.stringify([search, statusFilter, stageFilter, ownerFilter, needsAttentionOnly])
+  const filterKey = JSON.stringify([search, statusFilter, stageFilter, ownerFilter, needsAttentionOnly, companyFilter, projectFilter, dueFrom, dueTo, sort])
   const page = pageState.key === filterKey ? pageState.page : 1
   const view = paginate(filtered, page, pageSize)
   const setPage = (next: number) => setPageState({ key: filterKey, page: next })
@@ -111,28 +129,32 @@ export function OpportunitiesPage() {
       setParams(next, { replace: true })
     }
   }
+  const companyLabel = companyOptions.find((c) => c.id === companyFilter)?.label ?? 'Unknown'
+  const projectLabel = opportunities.find((o) => o.id === projectFilter)?.projectName ?? 'Unknown'
+  const dueLabel = dueFrom && dueTo ? `${formatDate(dueFrom)} – ${formatDate(dueTo)}` : dueFrom ? `from ${formatDate(dueFrom)}` : `until ${formatDate(dueTo)}`
   const chips: ActiveFilterChip[] = [
     ...(statusFilter !== 'All' ? [{ key: 'status', label: `Status: ${statusFilter}`, onRemove: () => setStatusFilter('All') }] : []),
     ...(stageFilter ? [{ key: 'stage', label: `Stage: ${stageFilter}`, onRemove: () => setStageFilter('') }] : []),
     ...(ownerFilter ? [{ key: 'owner', label: `Deal Lead: ${ownerFilter === '__unassigned' ? 'Unassigned' : ownerFilter}`, onRemove: () => setOwnerFilter('') }] : []),
     ...(needsAttentionOnly ? [{ key: 'attention', label: 'Needs Attention', tone: 'attention' as const, onRemove: clearAttention }] : []),
+    ...(companyFilter ? [{ key: 'company', label: `Company: ${companyLabel}`, onRemove: () => setCompanyFilter('') }] : []),
+    ...(projectFilter ? [{ key: 'project', label: `Project: ${projectLabel}`, onRemove: () => setProjectFilter('') }] : []),
+    ...(dueFrom || dueTo ? [{ key: 'due', label: `Due ${dueLabel}`, onRemove: () => { setDueFrom(''); setDueTo('') } }] : []),
   ]
   const clearAll = () => {
     setStatusFilter('All')
     setStageFilter('')
     setOwnerFilter('')
+    setCompanyFilter('')
+    setProjectFilter('')
+    setDueFrom('')
+    setDueTo('')
     clearAttention()
   }
+  const anyFilter = Boolean(statusFilter !== 'All' || stageFilter || ownerFilter || needsAttentionOnly || companyFilter || projectFilter || dueFrom || dueTo)
 
   const requestClose = () => (editorRef.current ? editorRef.current.requestLeave(closeEditor) : closeEditor())
-  const onRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>, id: string) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      setSelectedId(id)
-    }
-  }
-
-  const statusOptions = [{ id: 'All' as StatusChip, label: 'All' }, ...OPPORTUNITY_STATUSES.map((s) => ({ id: s as StatusChip, label: s }))]
+  const dateInput = 'h-9 w-full rounded-lg border border-border bg-surface px-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent/30'
 
   return (
     <PageShell testId="opportunities-page">
@@ -144,24 +166,53 @@ export function OpportunitiesPage() {
       </PageTitleBar>
 
       <PageToolbar
-        left={<SegmentButtons label="Status" options={statusOptions} value={statusFilter} onChange={setStatusFilter} />}
         right={
           <>
             <RecordCount count={filtered.length} noun={['Opportunity', 'Opportunities']} />
             <FilterChips chips={chips} onClearAll={clearAll} />
-            <FilterPopover active={Boolean(stageFilter || ownerFilter || needsAttentionOnly)} testId="opportunity-filter">
+            <FilterPopover active={anyFilter} testId="opportunity-filter">
+              <div>
+                <FieldLabel>Status</FieldLabel>
+                <SearchSelect value={statusFilter === 'All' ? null : statusFilter} options={OPPORTUNITY_STATUSES.map((st) => ({ id: st, label: st }))} onChange={(v) => setStatusFilter((v ?? 'All') as StatusChip)} placeholder="All statuses" />
+              </div>
               <div>
                 <FieldLabel>Acquisition Stage</FieldLabel>
-                <SearchSelect value={stageFilter || null} options={ACQUISITION_STAGES.map((s) => ({ id: s, label: s }))} onChange={(v) => setStageFilter((v ?? '') as AcquisitionStage | '')} placeholder="All stages" />
+                <SearchSelect value={stageFilter || null} options={ACQUISITION_STAGES.map((st) => ({ id: st, label: st }))} onChange={(v) => setStageFilter((v ?? '') as AcquisitionStage | '')} placeholder="All stages" />
               </div>
               <div>
                 <FieldLabel>Deal Lead</FieldLabel>
                 <SearchSelect value={ownerFilter || null} options={[...dealOwners.map((n) => ({ id: n, label: n })), { id: '__unassigned', label: 'Unassigned' }]} onChange={(v) => setOwnerFilter(v ?? '')} placeholder="All deal leads" />
               </div>
               <label className="flex items-center gap-2 text-sm text-ink">
-                <input type="checkbox" checked={needsAttentionOnly} onChange={(e) => (e.target.checked ? setNeedsAttentionOnly(true) : clearAttention())} />
+                <input type="checkbox" checked={needsAttentionOnly} onChange={(e) => (e.target.checked ? setNeedsAttentionOnly(true) : clearAttention())} data-testid="opportunity-filter-attention" />
                 Needs Attention only
               </label>
+              <div>
+                <FieldLabel>Company</FieldLabel>
+                <SearchSelect
+                  value={companyFilter || null}
+                  options={companyOptions}
+                  onChange={(v) => {
+                    setCompanyFilter(v ?? '')
+                    const project = opportunities.find((o) => o.id === projectFilter)
+                    if (v && project && !opportunityHasCompany(project, v)) setProjectFilter('')
+                  }}
+                  placeholder="All companies"
+                  emptyText="No matching company"
+                />
+              </div>
+              <div>
+                <FieldLabel>Project</FieldLabel>
+                <SearchSelect value={projectFilter || null} options={projectOptions} onChange={(v) => setProjectFilter(v ?? '')} placeholder="All projects" emptyText="No matching project" />
+              </div>
+              <div>
+                <FieldLabel>Next Action Due</FieldLabel>
+                <div className="flex items-center gap-1.5">
+                  <input type="date" aria-label="Due from" value={dueFrom} onChange={(e) => setDueFrom(e.target.value)} className={dateInput} />
+                  <span className="text-xs text-ink-muted">to</span>
+                  <input type="date" aria-label="Due to" value={dueTo} onChange={(e) => setDueTo(e.target.value)} className={dateInput} />
+                </div>
+              </div>
               <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted hover:text-ink" onClick={clearAll}>
                 <X className="h-3.5 w-3.5" /> Clear Filters
               </button>
@@ -174,97 +225,33 @@ export function OpportunitiesPage() {
         <div ref={tableRef} className="custom-scroll min-h-0 w-full flex-1 overflow-auto">
           {loading && <p className="px-6 py-8 text-sm text-ink-muted">Loading records…</p>}
           <ul className="divide-y divide-border sm:hidden" aria-label="Opportunities">
-            {view.rows.map(({ o: opp, warning }) => (
-              <li key={opp.id} data-card-row>
-                <button type="button" onClick={() => setSelectedId(opp.id)} className="w-full px-4 py-3 text-left">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-navy-900">
-                      <span className="truncate">{opp.projectName}</span>
-                      <WarningTriangle warning={warning} />
+            {view.rows.map((row) => {
+              const opp = row.opp
+              return (
+                <li key={opp.id} data-card-row>
+                  <button type="button" onClick={() => setSelectedId(opp.id)} className="w-full px-4 py-3 text-left">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-navy-900">
+                        <span className="truncate">{opp.projectName}</span>
+                        <WarningTriangle warning={rowWarning(row)} />
+                      </span>
+                      <span className="shrink-0 text-sm tabular-nums">{formatCurrency(opp.nwp)}</span>
                     </span>
-                    <span className="shrink-0 text-sm tabular-nums">{formatCurrency(opp.nwp)}</span>
-                  </span>
-                  <span className="block truncate text-xs text-ink-muted">
-                    {dealIdFromOpportunity(opp)} · {opp.entityName} · {opp.dealLead || 'Unassigned'}
-                  </span>
-                  <span className="mt-1 flex flex-wrap gap-1">
-                    <span className={badgeClass(statusBadge(opp.status))}>{opp.status}</span>
-                    <span className={badgeClass(stageBadge(opp.stage))}>{opp.stage}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <table className={`hidden w-full min-w-[1070px] table-fixed text-left text-sm sm:table ${view.rows.length >= pageSize ? 'h-full' : ''}`} data-testid="opportunities-table">
-            <colgroup>
-              <col className="w-[120px]" />
-              <col className="w-[10%]" />
-              <col className="w-[9%]" />
-              <col className="w-[96px]" />
-              <col className="w-[176px]" />
-              <col className="w-[150px]" />
-              <col className="w-[66px]" />
-              <col className="w-[86px]" />
-              <col />
-              <col className="w-[112px]" />
-            </colgroup>
-            <thead className="sticky top-0 z-10 bg-surface text-[11px] tracking-[0.06em] text-ink-subtle uppercase shadow-[inset_0_-1px_0_var(--color-border)]">
-              <tr>
-                <th className="py-3 pr-2 pl-5 font-semibold">Deal ID</th>
-                <th className="px-2 py-3 font-semibold">Project Name</th>
-                <th className="px-2 py-3 font-semibold">Company</th>
-                <th className="px-2 py-3 font-semibold">Status</th>
-                <th className="px-2 py-3 font-semibold">Stage</th>
-                <th className="px-2 py-3 font-semibold">Deal Lead</th>
-                <th className="px-2 py-3 text-right font-semibold">NWP</th>
-                <th className="px-2 py-3 text-right font-semibold">PF EBITDA</th>
-                <th className="px-3 py-3 font-semibold">Next Action</th>
-                <th className="py-3 pr-5 pl-2 font-semibold">Due Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.rows.map(({ o: opp, next, warning }) => {
-                const active = selected?.id === opp.id
-                const lead = opp.dealLead?.trim()
-                return (
-                  <tr
-                    key={opp.id}
-                    tabIndex={0}
-                    data-testid={`opportunity-row-${opp.id}`}
-                    aria-selected={active}
-                    onClick={() => setSelectedId(opp.id)}
-                    onKeyDown={(event) => onRowKeyDown(event, opp.id)}
-                    className={`cursor-pointer border-b border-border/70 ${active ? 'bg-accent-soft/60' : 'hover:bg-accent-soft/30'}`}
-                  >
-                    <td className="py-2.5 pr-2 pl-5 font-semibold text-navy-900">
-                      <span className="flex items-center gap-1.5">
-                        <span className="truncate">{dealIdFromOpportunity(opp)}</span>
-                        <WarningTriangle warning={warning} />
-                      </span>
-                    </td>
-                    <td className="truncate px-2 py-2.5 font-medium text-ink" title={opp.projectName}>{opp.projectName}</td>
-                    <td className="truncate px-2 py-2.5 text-ink-muted" title={opp.entityName}>{opp.entityName}</td>
-                    <td className="px-2 py-2.5">
+                    <span className="block truncate text-xs text-ink-muted">
+                      {dealIdFromOpportunity(opp)} · {opp.entityName} · {opp.dealLead || 'No deal lead'}
+                    </span>
+                    <span className="mt-1 flex flex-wrap gap-1">
                       <span className={badgeClass(statusBadge(opp.status))}>{opp.status}</span>
-                    </td>
-                    <td className="px-2 py-2.5">
-                      <span className={`${badgeClass(stageBadge(opp.stage))} whitespace-nowrap`} data-testid="opportunity-stage-pill">{opp.stage}</span>
-                    </td>
-                    <td className="px-2 py-2.5">
-                      <span className="flex min-w-0 items-center gap-1.5" title={lead || 'Unassigned'}>
-                        <InitialsAvatar name={lead} size="xs" />
-                        <span className={`truncate ${lead ? 'text-ink' : 'text-ink-muted'}`}>{lead || 'Unassigned'}</span>
-                      </span>
-                    </td>
-                    <td className="px-2 py-2.5 text-right tabular-nums">{formatCurrency(opp.nwp)}</td>
-                    <td className="px-2 py-2.5 text-right tabular-nums">{formatCurrency(opp.pfEbitda)}</td>
-                    <td className="truncate px-3 py-2.5 text-ink" title={next.nextAction ?? ''}>{next.nextAction || <span className="text-ink-subtle">—</span>}</td>
-                    <td className="py-2.5 pr-5 pl-2 whitespace-nowrap text-ink-muted">{next.nextActionDate ? formatDate(next.nextActionDate) : '—'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                      <span className={badgeClass(stageBadge(opp.stage))}>{opp.stage}</span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          <div className="hidden h-full sm:block">
+            <OpportunityTable rows={view.rows} sort={sort} onSort={setSort} onOpen={setSelectedId} selectedId={selected?.id ?? null} fill={view.rows.length >= pageSize} />
+          </div>
           {!loading && filtered.length === 0 && <p className="px-6 py-8 text-sm text-ink-muted">No opportunities match these filters.</p>}
         </div>
         <Pagination {...view} onPage={setPage} noun={filtered.length === 1 ? 'opportunity' : 'opportunities'} testId="opportunities-pagination" />

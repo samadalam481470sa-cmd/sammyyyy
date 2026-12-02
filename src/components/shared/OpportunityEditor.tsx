@@ -35,6 +35,7 @@ import { CompletionConfirmDialog } from '@/components/shared/CompletionConfirmDi
 import { DrawerHeader } from '@/components/shared/Overlay'
 import { HeaderWarningChip, OpportunityHeaderDetails } from '@/components/opportunities/OpportunityHeaderDetails'
 import { LeadTeamFields } from '@/components/opportunities/LeadTeamFields'
+import { CompanyLinksField } from '@/components/companies/CompanyLinksField'
 import { todayDateInput } from '@/lib/calendarDate'
 import { formatDate } from '@/utils/dashboard'
 
@@ -116,6 +117,10 @@ export const OpportunityEditor = forwardRef<OpportunityEditorHandle, Opportunity
       const dateProblem = draftDateProblem({ createdDate: draft.createdDate, status: effectiveStatus, closedAt: effectiveClosedAt ?? null })
       if (dateProblem) {
         setError(dateProblem)
+        return false
+      }
+      if (draft.companyLinks.some((link) => !link.companyId)) {
+        setError('Choose a company for each linked company row, or remove the empty row.')
         return false
       }
       const patchPreview = { ...opportunityDraftPatch(saved, draft), ...headerDraft?.patch } as { status?: string; stage?: string }
@@ -320,6 +325,13 @@ export const OpportunityEditor = forwardRef<OpportunityEditorHandle, Opportunity
                   <input className="field-input" value={draft.entityName} onChange={(e) => setField('entityName', e.target.value)} />
                 </Field>
               </div>
+              <CompanyLinksField
+                value={draft.companyLinks}
+                onChange={(links) => {
+                  setDraft((prev) => ({ ...prev, companyLinks: links }))
+                  setMessage(null)
+                }}
+              />
               <LeadTeamFields
                 value={{ dealLead: draft.dealLead, primaryLeadId: draft.primaryLeadId, additionalLeadIds: draft.additionalLeadIds }}
                 onChange={(team) => {

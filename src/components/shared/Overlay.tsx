@@ -193,7 +193,7 @@ export function ModalHeader({ eyebrow, title, subtitle, onClose, closeLabel = 'C
 }
 
 /** Initials avatar. "?" when nobody is assigned. */
-export function InitialsAvatar({ name, size = 'sm', tone = 'navy' }: { name: string | null | undefined; size?: 'xs' | 'sm' | 'md'; tone?: 'navy' | 'light' }) {
+export function InitialsAvatar({ name, size = 'sm', tone = 'navy' }: { name: string | null | undefined; size?: 'xs' | 'sm' | 'md'; tone?: 'navy' | 'light' | 'danger' }) {
   const clean = (name ?? '').trim()
   const initials = clean
     ? clean
@@ -205,7 +205,9 @@ export function InitialsAvatar({ name, size = 'sm', tone = 'navy' }: { name: str
     : '?'
   const dims = size === 'xs' ? 'h-5 w-5 text-[9px]' : size === 'md' ? 'h-9 w-9 text-xs' : 'h-7 w-7 text-[10px]'
   const colors = !clean
-    ? 'bg-canvas text-ink-muted border border-dashed border-border-strong'
+    ? tone === 'danger'
+      ? 'bg-[#fdecea] text-[var(--color-danger)] border border-dashed border-[var(--color-danger)]'
+      : 'bg-canvas text-ink-muted border border-dashed border-border-strong'
     : tone === 'light'
       ? 'bg-white/15 text-white ring-1 ring-white/30'
       : 'bg-navy-900 text-white'

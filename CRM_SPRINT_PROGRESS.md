@@ -19,10 +19,15 @@ Status keys: DONE · PARTIAL · NOT STARTED · BLOCKED
 | # | Item | Status |
 |---|------|--------|
 | 0 | Foundation: types, server collections + integrity rules, client sync, company helpers + tests | DONE |
-| P1 | Relationships (companies) page, Company Profile (Overview/Opps/Contacts/Activity), opp↔company links, contact company + last contact date, backfill | NOT STARTED |
-| P2 | Engagement (All / Meetings & Notes / Emails / Follow-Ups), attachments + AI, Meeting History company link + publishing, Save email to Records | NOT STARTED |
-| P3 | Task company/project linking everywhere, Tasks page columns/filters, company + opportunity Tasks tabs | NOT STARTED |
-| P4 | Documents redesign (named entries, drawer, lifecycle dates, versions, company docs), remove Documents page | NOT STARTED |
-| P5 | Dashboard (remove 2 sections, Deals in Pipeline), attention ordering, Opportunities filters + column sort | NOT STARTED |
-| P6 | Contacts page filters; Meetings form company/project | NOT STARTED |
-| — | Final checks, PR, manual checklist | NOT STARTED |
+| P1 | Relationships (companies) page, Company Profile (Overview/Opps/Contacts/Activity), opp↔company links, contact company + last contact date, backfill | DONE (Engagement/Tasks/Documents tabs are stubs until P2–P4) |
+| P2 | Engagement (All / Meetings & Notes / Emails / Follow-Ups), attachments + AI, Meeting History company link + publishing, Save email to Records | DONE |
+| P3 | Task company/project linking everywhere, Tasks page columns/filters, company + opportunity Tasks tabs | DONE |
+| P4 | Documents redesign (named entries, drawer, lifecycle dates, versions, company docs), remove Documents page | DONE (old preset-slot records show as entries named after the slot; no data rewrite) |
+| P5 | Dashboard (remove 2 sections, Deals in Pipeline), attention ordering, Opportunities filters + column sort | DONE |
+| P6 | Contacts page filters; Meetings form company/project | DONE (contacts soft-delete to Deleted with Restore / Delete Permanently) |
+| — | Final checks, PR, manual checklist | DONE (tsc clean, 365 tests pass, build OK; PR opened into main, not merged or deployed) |
+
+## Follow-ups (not in this sprint)
+- Database backup download now includes companies, engagements and follow-ups; restoring a backup does not restore them yet.
+- A deleted (soft) contact still counts as a company dependency until it is deleted permanently.
+- Opportunity Company column still shows the older Entity name text.

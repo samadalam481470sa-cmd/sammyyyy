@@ -49,6 +49,7 @@ const ICONS: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
   opportunities: Briefcase,
   'deal-leads': UserCheck,
+  companies: Building2,
   relationships: Users,
   tasks: CheckSquare,
   sources: Building2,

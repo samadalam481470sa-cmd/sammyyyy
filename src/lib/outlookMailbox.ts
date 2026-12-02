@@ -42,6 +42,8 @@ export interface MailMessage {
   pending?: boolean
   /** Outlook follow-up flag or Gmail star. */
   flagged?: boolean
+  /** Provider conversation id (Outlook conversationId), used to save a thread once. */
+  threadId?: string
 }
 
 /** Friendly sender name, falling back to the address. */

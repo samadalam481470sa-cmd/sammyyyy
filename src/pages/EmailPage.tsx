@@ -31,7 +31,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ensureMsal } from '@/auth/msal'
 import { useAuth } from '@/auth/AuthContext'
 import { EmailCalendar } from '@/components/email/EmailCalendar'
@@ -497,6 +497,10 @@ export function EmailPage() {
   // ── actions ───────────────────────────────────────────────────────────────
   // Open a message requested from the notification bell (?open=<id>); opening marks it read.
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+  // Arriving from a company's Engagement › Emails: Back returns to that exact view.
+  const backTo = (location.state as { from?: string } | null)?.from ?? null
   const [photosOn, setPhotosOn] = useState(() => senderPhotosEnabled())
   const [view, setView] = useState<'mail' | 'calendar'>(() => (params.get('view') === 'calendar' ? 'calendar' : 'mail'))
   const openParam = params.get('open')
@@ -516,14 +520,33 @@ export function EmailPage() {
   useEffect(() => {
     if (!openParam) return
     const message = messages.find((row) => row.id === openParam)
-    if (!message) return
+    const clear = () => {
+      const next = new URLSearchParams(params)
+      next.delete('open')
+      setParams(next, { replace: true, state: location.state })
+    }
+    if (!message) {
+      // Opened from a Company Profile: the message may be older than this device's mailbox copy.
+      if (isGmailId(openParam)) return
+      let cancel = false
+      void outlookToken(false).then(async (token) => {
+        if (!token || cancel) return
+        const found = await getOutlookMessage(token, openParam, 'archive')
+        if (!found || cancel) return
+        setView('mail')
+        setSearchResult({ query: 'From the company profile', messages: [found], searched: ['outlook'], failed: [] })
+        openMessage(found)
+        clear()
+      })
+      return () => {
+        cancel = true
+      }
+    }
     setView('mail')
     setFolder(message.folder)
     setSearchResult(null)
     openMessage(message)
-    const next = new URLSearchParams(params)
-    next.delete('open')
-    setParams(next, { replace: true })
+    clear()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openParam, messages])
 
@@ -1017,6 +1040,11 @@ export function EmailPage() {
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-[#f5f5f5] text-[#242424]" data-testid="outlook-home">
       {/* App bar */}
       <header className="flex h-12 shrink-0 items-center gap-3 bg-[#0f6cbd] px-3 text-white sm:px-4">
+        {backTo && (
+          <button type="button" onClick={() => navigate(backTo, { state: { restore: true } })} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-white/15 px-2.5 text-xs font-semibold hover:bg-white/25" data-testid="email-back-to-company">
+            ← Back to company
+          </button>
+        )}
         <div className="flex shrink-0 items-center gap-2">
           <Mail className="h-5 w-5" />
           <h1 className="text-base font-semibold">{bothConnected ? 'Mail' : gmailOn ? 'Gmail' : 'Outlook'}</h1>

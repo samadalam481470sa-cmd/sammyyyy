@@ -149,6 +149,8 @@ interface DataContextValue {
   syncLeadName: (leadId: string, name: string) => void
   /** A saved change to the roster, for Recent Activity. */
   logLeadActivity: (message: string, lead: Pick<DealLead, 'name'>) => void
+  /** A saved company-level change (company, contact, engagement…), for Recent Activity and Company > Activity. */
+  logCompanyActivity: (input: { message: string; companyId: string; companyName: string; type?: ActivityItem['type']; targetType?: ActivityItem['targetType']; targetId?: string; projectId?: string }) => void
 }
 
 export interface ConflictNotice {
@@ -1231,6 +1233,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         id: `task_local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         priority: draft.priority ?? 'B',
         action: draft.action?.trim() || 'Untitled task',
+        companyId: draft.companyId ?? null,
         opportunityId: draft.opportunityId ?? null,
         projectName: linked?.projectName ?? draft.projectName ?? '',
         owner: ownerRow?.name ?? draft.owner ?? '',
@@ -1364,6 +1367,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
         storage: draft.storage ?? (draft.link ? 'url' : 'none'),
         webUrl: draft.webUrl ?? '',
         driveItemId: draft.driveItemId ?? '',
+        // Named entries (Dec 2026): company scope, business dates, file key and version history.
+        companyId: draft.companyId ?? null,
+        dueDate: draft.dueDate ?? null,
+        sentAt: draft.sentAt ?? null,
+        receivedAt: draft.receivedAt ?? null,
+        executedAt: draft.executedAt ?? null,
+        modifiedAt: draft.modifiedAt ?? null,
+        modifiedBy: draft.modifiedBy ?? null,
+        ...(draft.fileKey ? { fileKey: draft.fileKey } : {}),
+        ...(draft.shareUrl ? { shareUrl: draft.shareUrl } : {}),
+        ...(draft.versions?.length ? { versions: draft.versions } : {}),
       }
       if (!isLocalPersistence()) {
         const created = await resourceRequest<DocumentRecord>('/documents', {
@@ -1410,6 +1424,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner, user])
 
+  const logCompanyActivity = useCallback<DataContextValue['logCompanyActivity']>((input) => {
+    pushActivity(
+      makeActivity({
+        actor: user?.name ?? null,
+        message: input.message,
+        projectName: input.companyName,
+        projectId: input.projectId,
+        type: input.type ?? 'update',
+        targetType: input.targetType ?? 'company',
+        targetId: input.targetId ?? input.companyId,
+        companyId: input.companyId,
+      }),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner, user])
+
   const downloadDatabase = useCallback(() => {
     const contacts = loadOwnedCollection<ContactRecord>('contacts', owner, [])
     downloadPortableDatabase(
@@ -1421,6 +1451,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
           activity: activityRef.current,
           contacts,
           dealLeads: loadRoster(owner),
+          companies: loadOwnedCollection('companies', owner, []),
+          engagements: loadOwnedCollection('engagements', owner, []),
+          followUps: loadOwnedCollection('followUps', owner, []),
         },
         new Date().toISOString(),
       ),
@@ -1688,6 +1721,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       undoDeleteDealLead,
       syncLeadName,
       logLeadActivity,
+      logCompanyActivity,
     }),
     [
       opportunities,
@@ -1715,6 +1749,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       undoDeleteDealLead,
       syncLeadName,
       logLeadActivity,
+      logCompanyActivity,
     ],
   )
 

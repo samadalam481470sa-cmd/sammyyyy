@@ -19,6 +19,7 @@ export function makeActivity(input: {
   timestamp?: string
   targetType?: ActivityItem['targetType']
   targetId?: string
+  companyId?: string
 }): ActivityItem {
   return {
     id: activityId(),
@@ -30,6 +31,7 @@ export function makeActivity(input: {
     type: input.type,
     targetType: input.targetType,
     targetId: input.targetId,
+    ...(input.companyId ? { companyId: input.companyId } : {}),
   }
 }
 
@@ -138,11 +140,12 @@ export function documentActivity(
   doc: DocumentRecord,
   verb: string,
 ): ActivityItem {
-  const project = doc.projectName || 'an unlinked deal'
+  const project = doc.projectName || (doc.companyId ? 'the company record' : 'an unlinked deal')
   return makeActivity({
     actor,
     type: 'document',
     projectId: doc.opportunityId ?? undefined,
+    companyId: doc.companyId ?? undefined,
     projectName: doc.projectName || '',
     message: `${verb} document “${doc.name || doc.docType}” on ${project}`,
     targetType: 'document',

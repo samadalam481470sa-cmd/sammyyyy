@@ -75,13 +75,13 @@ export function projectBelongsToCompany(opportunityId: string | null | undefined
   return opportunityHasCompany(opportunities.find((opp) => opp.id === opportunityId), companyId)
 }
 
-export function contactsForCompany<T extends Pick<ContactRecord, 'companyId'>>(companyId: string, contacts: readonly T[]): T[] {
-  return contacts.filter((contact) => contact.companyId === companyId)
+export function contactsForCompany<T extends Pick<ContactRecord, 'companyId' | 'deletedAt'>>(companyId: string, contacts: readonly T[]): T[] {
+  return contacts.filter((contact) => contact.companyId === companyId && !contact.deletedAt)
 }
 
 /** Opportunity Profile > Contacts: only people explicitly linked to that deal. */
 export function contactsForOpportunity(opportunityId: string, contacts: readonly ContactRecord[]): ContactRecord[] {
-  return contacts.filter((contact) => contactProjectIds(contact).includes(opportunityId))
+  return contacts.filter((contact) => !contact.deletedAt && contactProjectIds(contact).includes(opportunityId))
 }
 
 const emailOf = (value: string) => {
@@ -123,7 +123,7 @@ export function lastContactDisplay(contact: Pick<ContactRecord, 'lastContactOver
 export function companiesForEmail(email: string, contacts: readonly ContactRecord[]): string[] {
   const target = normName(email)
   if (!target) return []
-  return [...new Set(contacts.filter((c) => normName(c.email) === target && c.companyId).map((c) => c.companyId as string))]
+  return [...new Set(contacts.filter((c) => !c.deletedAt && normName(c.email) === target && c.companyId).map((c) => c.companyId as string))]
 }
 
 export interface CompanyBackfillPlan {

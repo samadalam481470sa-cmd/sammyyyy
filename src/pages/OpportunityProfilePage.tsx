@@ -18,13 +18,13 @@ import { useResource } from '@/hooks/useResource'
 import { primaryDealWarning } from '@/lib/attention'
 import { statusStageConflict } from '@/lib/statusHistory'
 import { dealIdFromOpportunity } from '@/lib/dealId'
-import { customDocumentsForOpportunity, DOCUMENT_SLOT_META, hasAttachedFile, slotDocument } from '@/lib/documentSlots'
 import { isDeletedTask, isHistoryTask, isUnfinishedTask } from '@/lib/taskLifecycle'
 import { sortVisibleTasks } from '@/lib/taskSort'
+import { targetCompanyId } from '@/lib/companies'
 import { taskWarning } from '@/lib/taskWarning'
 import { formatCurrency, formatDate, formatRelativeTime } from '@/utils/dashboard'
-import { DocumentWorkspace } from '@/components/documents/DocumentWorkspace'
-import { SlotPresenceIcon } from '@/components/documents/SlotPresenceIcon'
+import { DocumentEntriesPanel } from '@/components/documents/DocumentEntriesPanel'
+import type { DocumentScope } from '@/lib/documentEntries'
 import { contactProjectIds, RelationshipEditor } from '@/components/relationships/RelationshipEditor'
 import { NewRelationshipDrawer } from '@/components/relationships/NewRelationshipDrawer'
 import type { OpportunityEditorHandle } from '@/components/shared/EditorGuardContext'
@@ -32,6 +32,7 @@ import { OpportunityEditor } from '@/components/shared/OpportunityEditor'
 import { WarningTriangle } from '@/components/shared/WarningTriangle'
 import { NewTaskDrawer } from '@/components/tasks/NewTaskDrawer'
 import { TaskEditor } from '@/components/tasks/TaskEditor'
+import { TaskDueCell } from '@/components/tasks/TaskDueCell'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -85,7 +86,7 @@ export function OpportunityProfilePage() {
   const [taskId, setTaskId] = useState<string | null>(null)
   const [contactId, setContactId] = useState<string | null>(null)
   // Which document the right drawer shows: an exact slot, a saved custom document, or the new form.
-  const [docOpen, setDocOpen] = useState<{ slot?: string; id?: string; create?: boolean } | null>(null)
+  const [docFocus, setDocFocus] = useState<string | null>(null)
   const { leads } = useDealLeads()
   // Arriving from a task, document or meeting editor: that record is highlighted on its tab.
   const focusTask = params.get('task')
@@ -151,7 +152,7 @@ export function OpportunityProfilePage() {
   const editorGuard = useEditorGuard()
   const headerDirtyRef = useRef(false)
   headerDirtyRef.current = headerDraft != null
-  const noEditor = tab !== 'overview' && !taskId && !contactId && !docOpen && !meetingId
+  const noEditor = tab !== 'overview' && !taskId && !contactId && !meetingId
   useEffect(() => {
     if (!noEditor || !editorGuard) return
     editorGuard.register({ isDirty: () => headerDirtyRef.current, requestLeave: (next) => (headerDirtyRef.current ? setHeaderLeave(() => next) : next()) })
@@ -162,8 +163,8 @@ export function OpportunityProfilePage() {
     guarded(() => {
       setTaskId(null)
       setContactId(null)
+      setDocFocus(null)
       setNotice(null)
-      setDocOpen(null)
       const nextParams = new URLSearchParams(params)
       if (next === 'overview') nextParams.delete('tab')
       else nextParams.set('tab', next)
@@ -180,11 +181,11 @@ export function OpportunityProfilePage() {
   const openTasks = linkedTasks.filter((task) => isUnfinishedTask(task) && !isHistoryTask(task))
   const doneTasks = linkedTasks.filter((task) => !isUnfinishedTask(task) || isHistoryTask(task))
   const contacts = useMemo(
-    () => contactsApi.items.filter((contact) => contactProjectIds(contact).includes(opportunityId)),
+    () => contactsApi.items.filter((contact) => !contact.deletedAt && contactProjectIds(contact).includes(opportunityId)),
     [contactsApi.items, opportunityId],
   )
   const relatedDocs = useMemo(() => documents.filter((doc) => doc.opportunityId === opportunityId), [documents, opportunityId])
-  const customDocs = customDocumentsForOpportunity(relatedDocs, opportunityId)
+  const docScope = useMemo<DocumentScope>(() => ({ kind: 'opportunity', id: opportunityId }), [opportunityId])
   const taskIds = useMemo(() => new Set(linkedTasks.map((task) => task.id)), [linkedTasks])
   const docIds = useMemo(() => new Set(relatedDocs.map((doc) => doc.id)), [relatedDocs])
   const timeline = useMemo(
@@ -224,7 +225,7 @@ export function OpportunityProfilePage() {
     if (type === 'document' && id) {
       if (!documents.some((doc) => doc.id === id)) return setNotice('That document was removed and is no longer available.')
       setTab('documents')
-      setDocOpen({ id })
+      setDocFocus(id)
       return
     }
     setTab('overview')
@@ -426,37 +427,8 @@ export function OpportunityProfilePage() {
         )}
 
         {tab === 'documents' && (
-          <div className="custom-scroll min-h-0 flex-1 overflow-y-auto" data-testid="profile-documents">
-            <Card title="Documents" action={<button type="button" className={addButton} onClick={() => setDocOpen({ create: true })} data-testid="profile-add-document"><Plus className="h-4 w-4" /> Add New Document</button>}>
-              <ul className="divide-y divide-border">
-                {DOCUMENT_SLOT_META.map((slot) => {
-                  const doc = slotDocument(relatedDocs, opportunityId, slot.id)
-                  const focused = focusSlot === slot.id || (doc && focusDoc === doc.id)
-                  return (
-                    <li key={slot.id}>
-                      <button type="button" data-testid={`profile-doc-slot-${slot.id}`} data-focused-row={focused ? 'true' : undefined} onClick={() => setDocOpen({ slot: slot.id })} className={`flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-accent-soft/30 ${focused ? 'bg-accent-soft/60' : ''}`}>
-                        <SlotPresenceIcon available={hasAttachedFile(doc)} size="sm" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-semibold text-navy-900">{slot.label}</span>
-                          <span className="block truncate text-xs text-ink-muted">{doc ? `${doc.status}${doc.fileName ? ` · ${doc.fileName}` : ''}` : 'Empty slot — click to add a file'}</span>
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
-                {customDocs.map((doc) => (
-                  <li key={doc.id}>
-                    <button type="button" data-focused-row={focusDoc === doc.id ? 'true' : undefined} onClick={() => setDocOpen({ id: doc.id })} className={`flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-accent-soft/30 ${focusDoc === doc.id ? 'bg-accent-soft/60' : ''}`}>
-                      <FileText className="h-4 w-4 text-navy-900" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold text-navy-900">{doc.name || doc.docType}</span>
-                        <span className="block truncate text-xs text-ink-muted">{doc.docType} · {doc.status}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </Card>
+          <div className="flex min-h-0 flex-1 flex-col" data-testid="profile-documents">
+            <DocumentEntriesPanel scope={docScope} scopeLabel={`${dealIdFromOpportunity(opportunity)} · ${opportunity.projectName}`} folder={dealIdFromOpportunity(opportunity)} projectName={opportunity.projectName} focusId={docFocus ?? focusDoc} testId="profile-document-entries" />
           </div>
         )}
 
@@ -541,19 +513,16 @@ export function OpportunityProfilePage() {
         onCancel={() => setHeaderLeave(null)}
       />
 
-      <SideDrawer open={docOpen != null} onRequestClose={() => (panel.current ? panel.current.requestLeave(() => setDocOpen(null)) : setDocOpen(null))} label="Project documents" width="max-w-[580px]" testId="profile-document-drawer">
-        {docOpen && <DocumentWorkspace ref={panel} opportunity={opportunity} initialSlot={docOpen.slot} initialDocumentId={docOpen.id} startCreating={docOpen.create} onClose={() => setDocOpen(null)} />}
-      </SideDrawer>
       <SideDrawer open={Boolean(selectedTask)} onRequestClose={() => (panel.current ? panel.current.requestLeave(() => setTaskId(null)) : setTaskId(null))} label="Edit task" testId="profile-task-drawer">
-        {selectedTask && <TaskEditor ref={panel} mode="existing" task={selectedTask} onClose={() => setTaskId(null)} onDeleted={() => setTaskId(null)} />}
+        {selectedTask && <TaskEditor ref={panel} mode="existing" task={selectedTask} lockOpportunityId={opportunityId} onClose={() => setTaskId(null)} onDeleted={() => setTaskId(null)} />}
       </SideDrawer>
       <SideDrawer open={Boolean(selectedContact)} onRequestClose={() => (panel.current ? panel.current.requestLeave(() => setContactId(null)) : setContactId(null))} label="Edit contact" testId="profile-relationship-drawer">
         {selectedContact && <RelationshipEditor ref={panel} api={contactsApi} contact={selectedContact} onClose={() => setContactId(null)} onDeleted={() => setContactId(null)} />}
       </SideDrawer>
       <MeetingDrawer api={meetingsApi} meeting={myMeetings.find((m) => m.id === meetingId) ?? null} onClose={() => setMeetingId(null)} hideProfileLink />
       <AddMeetingDrawer open={addMeeting} onClose={() => setAddMeeting(false)} api={meetingsApi} seedOpportunityId={opportunityId} onSaved={(m) => setMeetingId(m.id)} />
-      <NewTaskDrawer open={newTask} onClose={() => setNewTask(false)} seed={{ opportunityId }} onCreated={(task) => setTaskId(task.id)} />
-      <NewRelationshipDrawer open={newContact} api={contactsApi} seedProjectIds={[opportunityId]} onClose={() => setNewContact(false)} onCreated={(contact) => setContactId(contact.id)} />
+      <NewTaskDrawer open={newTask} onClose={() => setNewTask(false)} lockOpportunityId={opportunityId} onCreated={(task) => setTaskId(task.id)} />
+      <NewRelationshipDrawer open={newContact} api={contactsApi} seedProjectIds={[opportunityId]} seedCompanyId={targetCompanyId(opportunity)} onClose={() => setNewContact(false)} onCreated={(contact) => setContactId(contact.id)} />
     </div>
   )
 }
@@ -604,7 +573,7 @@ function TaskTable({ rows, selectedId, onOpen, empty, drivingId = null, paused =
               </span>
             </td>
             <td className="truncate px-3 py-3.5 text-ink-muted">{task.owner || '—'}</td>
-            <td className="px-3 py-3.5 text-ink-muted">{formatDate(task.dueDate)}</td>
+            <td className="px-3 py-2">{paused ? <span className="text-ink-muted">{formatDate(task.dueDate)}</span> : <TaskDueCell task={task} />}</td>
             <td className="px-5 py-3.5 text-ink-muted">{task.archivedAt ? 'Archived' : paused && isUnfinishedTask(task) ? `${task.status} · Paused` : task.status}</td>
           </tr>
         ))}

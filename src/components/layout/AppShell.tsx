@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { MeetingPublisher } from '@/components/companies/MeetingPublisher'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { ConflictNotices } from './SyncStatus'
@@ -76,6 +77,7 @@ function AppFrame() {
         style={{ marginLeft: offset }}
       >
         <Outlet context={{ sidebarCollapsed: collapsed }} />
+        <MeetingPublisher />
       </div>
       <NewMailToast />
     </div>

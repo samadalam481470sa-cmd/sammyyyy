@@ -49,6 +49,8 @@ export interface ResourceApi<T extends { id: string }> {
   create: (data: Partial<T>) => Promise<T>
   remove: (id: string) => Promise<void>
   refresh: () => Promise<void>
+  /** Saves several new or changed records in one step (local/shared mode). Ids are kept as given. */
+  upsertMany: (records: T[]) => void
 }
 
 export interface UseResourceOptions {
@@ -247,5 +249,19 @@ export function useResource<T extends { id: string }>(
     [resource, writeLocal, owner, user],
   )
 
-  return { items, loading, error, save, create, remove, refresh }
+  const upsertMany = useCallback(
+    (records: T[]) => {
+      if (!records.length) return
+      const byId = new Map(records.map((record) => [record.id, record]))
+      const kept = itemsRef.current.map((item) => byId.get(item.id) ?? item)
+      const known = new Set(itemsRef.current.map((item) => item.id))
+      const next = [...records.filter((record) => !known.has(record.id)), ...kept]
+      itemsRef.current = next
+      setItems(next)
+      writeLocal(next)
+    },
+    [writeLocal],
+  )
+
+  return { items, loading, error, save, create, remove, refresh, upsertMany }
 }

@@ -52,7 +52,7 @@ export function MeetingHistoryPage() {
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
     return api.meetings
-      .filter((m) => m.opportunityId && new Date(m.start).getTime() <= Date.now())
+      .filter((m) => (m.companyId || m.opportunityId) && new Date(m.start).getTime() <= Date.now())
       .filter((m) => inPeriod(m.start, resolved))
       .filter((m) => !oppFilter || m.opportunityId === oppFilter)
       .filter((m) => {
@@ -212,7 +212,7 @@ export function MeetingHistoryPage() {
             </tbody>
           </table>
           {rows.length === 0 && (
-            <p className="px-6 py-8 text-sm text-ink-muted">{api.meetings.some((m) => m.opportunityId) ? 'No meetings match these filters.' : 'No saved meetings yet. Save one from the Meetings page or use Add Meeting.'}</p>
+            <p className="px-6 py-8 text-sm text-ink-muted">{api.meetings.some((m) => m.companyId || m.opportunityId) ? 'No meetings match these filters.' : 'No saved meetings yet. Save one from the Meetings page or use Add Meeting.'}</p>
           )}
         </div>
         <Pagination {...view} onPage={(next) => setPageState({ key: filterKey, page: next })} noun={rows.length === 1 ? 'meeting' : 'meetings'} testId="meeting-history-pagination" />

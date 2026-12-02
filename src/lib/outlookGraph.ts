@@ -39,6 +39,7 @@ const LIST_SELECT = [
   'ccRecipients',
   'hasAttachments',
   'flag',
+  'conversationId',
 ].join(',')
 
 export function folderMessagesPath(folder: MailFolder, kind: 'list' | 'delta'): string {
@@ -143,6 +144,7 @@ interface GraphMessage {
   ccRecipients?: GraphAddress[]
   bccRecipients?: GraphAddress[]
   flag?: { flagStatus?: string }
+  conversationId?: string
   '@removed'?: { reason?: string }
 }
 
@@ -192,6 +194,7 @@ function toMail(row: GraphMessage, folder: MailFolder): MailMessage | null {
     demo: false,
     hasAttachments: Boolean(row.hasAttachments),
     bodyLoaded: Boolean(row.body?.content),
+    ...(row.conversationId ? { threadId: row.conversationId } : {}),
   }
 }
 
@@ -609,4 +612,38 @@ export async function sendOutlookWithAttachments(
     }
   }
   await sendOutlookDraft(token, draftId)
+}
+
+
+// ── Company Engagement: messages with known contacts, saved only on request ──
+
+/** The signed-in person's own messages that involve any of these addresses (newest first). Nothing is stored. */
+export async function outlookMessagesWithContacts(token: string, emails: readonly string[], limit = 12): Promise<MailMessage[]> {
+  const unique = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+$/.test(e)))].slice(0, limit)
+  const found = new Map<string, MailMessage>()
+  for (const email of unique) {
+    const rows = await searchOutlook(token, `participants:${email}`).catch(() => [] as MailMessage[])
+    for (const row of rows) found.set(row.id, row)
+  }
+  return [...found.values()].sort((a, b) => b.at.localeCompare(a.at))
+}
+
+/** Messages of one Outlook conversation up to (and including) a given time, oldest first, with text bodies. */
+export async function outlookThreadUpTo(token: string, threadId: string, uptoIso: string): Promise<MailMessage[]> {
+  const select = 'id,subject,body,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,hasAttachments,conversationId'
+  const filter = encodeURIComponent(`conversationId eq '${threadId.replace(/'/g, "''")}'`)
+  const res = await graphFetch(token, `/me/messages?$filter=${filter}&$select=${select}&$top=50`, { headers: { Prefer: 'outlook.body-content-type="text"' } })
+  if (!res.ok) throw new Error(`Outlook did not return this conversation (${res.status}).`)
+  const json = (await res.json()) as { value?: GraphMessage[] }
+  return (json.value ?? [])
+    .map((row) => toMail(row, 'archive'))
+    .filter((row): row is MailMessage => row != null && row.at <= uptoIso)
+    .sort((a, b) => a.at.localeCompare(b.at))
+}
+
+/** An attachment's bytes, for copying into the shared file store when a user saves an email. */
+export async function outlookAttachmentBlob(token: string, messageId: string, attachmentId: string): Promise<Blob> {
+  const res = await graphFetch(token, `/me/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}/$value`, { headers: { Accept: '*/*' } })
+  if (!res.ok) throw await readError(res, 'Outlook did not download this attachment')
+  return res.blob()
 }
