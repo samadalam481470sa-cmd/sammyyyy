@@ -14,7 +14,6 @@ import { DealLeadsPage } from '@/pages/DealLeadsPage'
 import { TasksPage } from '@/pages/TasksPage'
 import { EmailPage } from '@/pages/EmailPage'
 import { OpportunityProfilePage } from '@/pages/OpportunityProfilePage'
-import { DocumentsPage } from '@/pages/DocumentsPage'
 import { ReportsPage } from '@/pages/ReportsPage'
 import { MeetingsPage } from '@/pages/MeetingsPage'
 import { MeetingHistoryPage } from '@/pages/MeetingHistoryPage'
@@ -54,7 +53,8 @@ export default function App() {
               <Route path="carriers" element={<Navigate to="/relationships" replace />} />
               <Route path="email" element={<EmailPage />} />
               <Route path="portfolio" element={<Navigate to="/" replace />} />
-              <Route path="documents" element={<DocumentsPage />} />
+              {/* Documents now live on Company and Opportunity profiles (Dec 2026). */}
+              <Route path="documents" element={<Navigate to="/companies" replace />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="meetings" element={<MeetingsPage />} />
               <Route path="meetings/history" element={<MeetingHistoryPage />} />

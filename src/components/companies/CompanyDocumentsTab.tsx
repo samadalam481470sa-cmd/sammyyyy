@@ -1,5 +1,10 @@
+import { useMemo } from 'react'
+import { DocumentEntriesPanel } from '@/components/documents/DocumentEntriesPanel'
+import type { DocumentScope } from '@/lib/documentEntries'
 import type { CompanyRecord } from '@/types/companies'
 
-export function CompanyDocumentsTab({ company }: { company: CompanyRecord }) {
-  return <section className="rounded-xl border border-border bg-surface p-6 text-sm text-ink-muted" data-testid="company-documents">{company.name}</section>
+/** Company documents only. Opportunity documents stay on their opportunity and are not copied here. */
+export function CompanyDocumentsTab({ company, focusId = null }: { company: CompanyRecord; focusId?: string | null }) {
+  const scope = useMemo<DocumentScope>(() => ({ kind: 'company', id: company.id }), [company.id])
+  return <DocumentEntriesPanel scope={scope} scopeLabel={company.name} folder={company.name} focusId={focusId} testId="company-documents" />
 }

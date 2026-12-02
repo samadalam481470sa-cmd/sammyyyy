@@ -147,7 +147,7 @@ export function CompanyProfilePage() {
         {tab === 'engagement' && <CompanyEngagementTab company={company} />}
         {tab === 'contacts' && <CompanyContactsTab company={company} contactsApi={contactsApi} />}
         {tab === 'tasks' && <CompanyTasksTab company={company} />}
-        {tab === 'documents' && <CompanyDocumentsTab company={company} />}
+        {tab === 'documents' && <CompanyDocumentsTab company={company} focusId={params.get('doc')} />}
         {tab === 'activity' && <CompanyActivityTab company={company} />}
       </main>
     </div>

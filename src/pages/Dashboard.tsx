@@ -194,15 +194,18 @@ export function Dashboard() {
       setActivityNotice('This document was removed from the CRM.')
       return
     }
+    if (!doc.opportunityId && doc.companyId) {
+      setActivityOpen(false)
+      void navigate(`/companies/${encodeURIComponent(doc.companyId)}?tab=documents&doc=${encodeURIComponent(id)}`)
+      return
+    }
     const opportunityId = doc.opportunityId ?? item.projectId
     if (!opportunityId || !opportunities.some((row) => row.id === opportunityId)) {
       setActivityNotice('The linked opportunity for this document is no longer available.')
       return
     }
     setActivityOpen(false)
-    void navigate(
-      `/documents?select=${encodeURIComponent(opportunityId)}&doc=${encodeURIComponent(id)}`,
-    )
+    void navigate(`/opportunities/${encodeURIComponent(opportunityId)}?tab=documents&doc=${encodeURIComponent(id)}`)
   }
 
   return (

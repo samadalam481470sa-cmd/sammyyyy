@@ -1367,6 +1367,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
         storage: draft.storage ?? (draft.link ? 'url' : 'none'),
         webUrl: draft.webUrl ?? '',
         driveItemId: draft.driveItemId ?? '',
+        // Named entries (Dec 2026): company scope, business dates, file key and version history.
+        companyId: draft.companyId ?? null,
+        dueDate: draft.dueDate ?? null,
+        sentAt: draft.sentAt ?? null,
+        receivedAt: draft.receivedAt ?? null,
+        executedAt: draft.executedAt ?? null,
+        modifiedAt: draft.modifiedAt ?? null,
+        modifiedBy: draft.modifiedBy ?? null,
+        ...(draft.fileKey ? { fileKey: draft.fileKey } : {}),
+        ...(draft.shareUrl ? { shareUrl: draft.shareUrl } : {}),
+        ...(draft.versions?.length ? { versions: draft.versions } : {}),
       }
       if (!isLocalPersistence()) {
         const created = await resourceRequest<DocumentRecord>('/documents', {

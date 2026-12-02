@@ -79,7 +79,6 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'companies', label: 'Relationships', path: '/companies', enabled: true },
   { id: 'relationships', label: 'Contacts', path: '/relationships', enabled: true },
   { id: 'tasks', label: 'Tasks & Follow-Ups', path: '/tasks', enabled: true },
-  { id: 'documents', label: 'Documents', path: '/documents', enabled: true },
   { id: 'email', label: 'Email', path: '/email', enabled: true },
   { id: 'reports', label: 'Reports', path: '/reports', enabled: true },
   { id: 'meetings', label: 'Meetings', path: '/meetings', enabled: true },

@@ -127,6 +127,8 @@ export interface DocumentRecord {
   replacedBy?: string | null
   /** Earlier files of this entry, oldest first. Kept on replace and remove. */
   versions?: DocumentVersion[]
+  /** Key of the stored copy of the current file (shared file store / this browser). Older records use the id. */
+  fileKey?: string
 }
 
 export interface DocumentVersion {
@@ -137,6 +139,8 @@ export interface DocumentVersion {
   link?: string
   webUrl?: string
   driveItemId?: string
+  shareUrl?: string
+  fileKey?: string
   uploadedAt: string
   uploadedBy: string
   /** When and by whom this file stopped being the current one. */
