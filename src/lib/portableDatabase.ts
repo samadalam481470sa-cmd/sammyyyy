@@ -42,6 +42,10 @@ export interface PortableCollections {
   activity: ActivityItem[]
   /** Deal Lead roster. Optional: backups made before the roster existed do not have it. */
   dealLeads?: DealLead[]
+  /** Company-first records (Dec 2026). Optional: older backups do not have them. */
+  companies?: unknown[]
+  engagements?: unknown[]
+  followUps?: unknown[]
 }
 
 export interface PortableDatabase extends PortableCollections {
@@ -204,6 +208,9 @@ export function buildPortableDatabase(collections: PortableCollections, exported
     documents: collections.documents,
     activity: collections.activity,
     ...(collections.dealLeads ? { dealLeads: collections.dealLeads } : {}),
+    ...(collections.companies ? { companies: collections.companies } : {}),
+    ...(collections.engagements ? { engagements: collections.engagements } : {}),
+    ...(collections.followUps ? { followUps: collections.followUps } : {}),
   }
 }
 
