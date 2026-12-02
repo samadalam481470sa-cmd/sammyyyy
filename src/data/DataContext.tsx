@@ -40,6 +40,7 @@ import { compareImport, type ImportOptions, type ImportPreview, type ImportResul
 import { DOCUMENT_TYPES_CHANGED, saveCustomTypes, storedCustomTypes } from '@/lib/documentTypes'
 import { RESOURCE_CHANGED, type ResourceChangedDetail } from '@/hooks/useResource'
 import { LeadInUseError } from '@/lib/workspaceSync'
+import type { DemoResetPlan } from '@/lib/demoReset'
 import {
   mockContacts,
   mockDocuments,
@@ -130,6 +131,8 @@ interface DataContextValue {
   /** Adds what was reviewed. Records already saved are only replaced when asked, and never deleted. */
   applyImport: (preview: ImportPreview, options: ImportOptions) => Promise<ImportResult>
   undoLastImport: () => Promise<{ removed: number; kept: number }>
+  /** Writes a previewed demo-only reset (see lib/demoReset). Only the records named in the plan change. */
+  applyDemoReset: (plan: DemoResetPlan) => Promise<{ applied: number; skipped: number; blocked: string[] }>
   lastImport: () => LastImport | null
   /** The copy of this browser's data taken before it joined the shared workspace. */
   localBackup: () => Promise<Blob | null>
@@ -1532,6 +1535,58 @@ export function DataProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner])
 
+  const applyDemoReset = useCallback(async (plan: DemoResetPlan) => {
+    const upserts: [WorkspaceCollection, { id: string }[]][] = [
+      ['companies', plan.upsert.companies],
+      ['opportunities', plan.upsert.opportunities],
+      ['contacts', plan.upsert.contacts],
+      ['tasks', plan.upsert.tasks],
+    ]
+    // Dependents go first and companies last, so a company is only removed once nothing points at it.
+    const removals: [WorkspaceCollection, string[]][] = [
+      ['tasks', plan.remove.tasks],
+      ['followUps', plan.remove.followUps],
+      ['engagements', plan.remove.engagements],
+      ['documents', plan.remove.documents],
+      ['contacts', plan.remove.contacts],
+      ['opportunities', plan.remove.opportunities],
+      ['companies', plan.remove.companies],
+    ]
+    if (!sharedRef.current) {
+      const apply = <T extends { id: string }>(list: T[], collection: string): T[] => {
+        const incoming = (upserts.find(([name]) => name === collection)?.[1] ?? []) as T[]
+        const gone = new Set(removals.find(([name]) => name === collection)?.[1] ?? [])
+        const byId = new Map(incoming.map((row) => [row.id, row]))
+        const kept = list.filter((row) => !gone.has(row.id)).map((row) => byId.get(row.id) ?? row)
+        return [...kept, ...incoming.filter((row) => !list.some((old) => old.id === row.id))]
+      }
+      const nextTasks = apply(tasksRef.current, 'tasks')
+      persistTasks(nextTasks)
+      persistOpps(decorateOpportunities(apply(oppsRef.current, 'opportunities'), nextTasks))
+      persistDocs(apply(docsRef.current, 'documents'))
+      for (const name of ['contacts', ...COMPANY_COLLECTIONS] as const) {
+        const items = apply(loadOwnedCollection<{ id: string }>(name, owner, []), name)
+        saveOwnedCollection(name, owner, items)
+        window.dispatchEvent(new CustomEvent(RESOURCE_CHANGED, { detail: { resource: name, owner, source: -1, items } satisfies ResourceChangedDetail }))
+      }
+      const total = upserts.reduce((n, [, rows]) => n + rows.length, 0) + removals.reduce((n, [, ids]) => n + ids.length, 0)
+      return { applied: total, skipped: 0, blocked: [] }
+    }
+    // Anything still waiting to upload goes first, so the revisions below are current.
+    await queuePush().catch(() => undefined)
+    const baseRev = (collection: string, id: string) => revRef.current.get(`${collection}/${id}`) ?? 0
+    const changes: WorkspaceChange[] = [
+      ...upserts.flatMap(([collection, rows]) => rows.map((row) => ({ collection, id: row.id, data: row as unknown as Record<string, unknown>, baseRev: baseRev(collection, row.id) }))),
+      ...removals.flatMap(([collection, ids]) => ids.map((id) => ({ collection, id, data: null, baseRev: baseRev(collection, id) }))),
+    ]
+    const result = await pushWorkspaceChanges(changes, `demo_reset_${Date.now()}`)
+    const pulled = await pullWorkspace(sinceRef.current)
+    sinceRef.current = pulled.serverTime
+    applyShared(pulled.records, false)
+    return { applied: result.applied.length, skipped: result.conflicts.length, blocked: result.blocked.map((row) => row.reason) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner])
+
   const lastImport = useCallback((): LastImport | null => {
     try {
       return JSON.parse(flagGet(LAST_IMPORT_PREFIX + owner) ?? 'null') as LastImport | null
@@ -1711,6 +1766,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       previewImport,
       applyImport,
       undoLastImport,
+      applyDemoReset,
       lastImport,
       localBackup,
       confirmSaved,
@@ -1739,6 +1795,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       previewImport,
       applyImport,
       undoLastImport,
+      applyDemoReset,
       lastImport,
       localBackup,
       confirmSaved,

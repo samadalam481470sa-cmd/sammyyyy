@@ -14,7 +14,7 @@ import { ACQUISITION_STAGES, OPPORTUNITY_STATUSES } from '@/data/constants'
 import { formatCurrency, formatDate } from '@/utils/dashboard'
 import { badgeClass, stageBadge, statusBadge } from '@/utils/badges'
 import { dealIdFromOpportunity } from '@/lib/dealId'
-import { opportunityHasCompany } from '@/lib/companies'
+import { opportunityCompanyName, opportunityHasCompany } from '@/lib/companies'
 import { opportunityRowState, sortOpportunityRows, type OpportunitySort } from '@/lib/opportunityOrder'
 import { useCompanies } from '@/hooks/useCompanyData'
 import { paginate } from '@/lib/paginate'
@@ -238,7 +238,7 @@ export function OpportunitiesPage() {
                       <span className="shrink-0 text-sm tabular-nums">{formatCurrency(opp.nwp)}</span>
                     </span>
                     <span className="block truncate text-xs text-ink-muted">
-                      {dealIdFromOpportunity(opp)} · {opp.entityName} · {opp.dealLead || 'No deal lead'}
+                      {dealIdFromOpportunity(opp)} · {opportunityCompanyName(opp, companies.items)} · {opp.dealLead || 'No deal lead'}
                     </span>
                     <span className="mt-1 flex flex-wrap gap-1">
                       <span className={badgeClass(statusBadge(opp.status))}>{opp.status}</span>

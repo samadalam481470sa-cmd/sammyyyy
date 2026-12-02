@@ -7,6 +7,8 @@ import { formatCurrency, formatDate } from '@/utils/dashboard'
 import { dealIdFromOpportunity } from '@/lib/dealId'
 import { nextSort, type OpportunityRowState, type OpportunitySort, type OpportunitySortKey } from '@/lib/opportunityOrder'
 import type { DealWarning } from '@/lib/attention'
+import { opportunityCompanyName } from '@/lib/companies'
+import { useCompanies } from '@/hooks/useCompanyData'
 
 /** The warning icon from the row's highest attention category (same colors as everywhere else). */
 export function rowWarning(row: OpportunityRowState): DealWarning | null {
@@ -79,6 +81,7 @@ export interface OpportunityTableProps {
 
 /** Opportunity table used by the Opportunities page, Company Profile and Dashboard. */
 export function OpportunityTable({ rows, showDealId = true, showCompany = true, sort = null, onSort, onOpen, selectedId, testId = 'opportunities-table', minWidth = 'min-w-[1070px]', fill }: OpportunityTableProps) {
+  const companies = useCompanies()
   const columns: Column[] = [
     ...(showDealId
       ? [{
@@ -109,7 +112,7 @@ export function OpportunityTable({ rows, showDealId = true, showCompany = true, 
           </span>
         ),
     },
-    ...(showCompany ? [{ key: 'company' as const, label: 'Company', width: 'w-[9%]', className: 'truncate px-2 py-2.5 text-ink-muted', render: (row: OpportunityRowState) => row.opp.entityName }] : []),
+    ...(showCompany ? [{ key: 'company' as const, label: 'Company', width: 'w-[9%]', className: 'truncate px-2 py-2.5 text-ink-muted', render: (row: OpportunityRowState) => opportunityCompanyName(row.opp, companies.items) }] : []),
     { key: 'status', label: 'Status', width: 'w-[96px]', className: 'px-2 py-2.5', render: (row) => <span className={badgeClass(statusBadge(row.opp.status))}>{row.opp.status}</span> },
     { key: 'stage', label: 'Stage', width: 'w-[176px]', className: 'px-2 py-2.5', render: (row) => <span className={`${badgeClass(stageBadge(row.opp.stage))} whitespace-nowrap`} data-testid="opportunity-stage-pill">{row.opp.stage}</span> },
     { key: 'lead', label: 'Deal Lead', width: 'w-[150px]', className: 'px-2 py-2.5', render: (row) => <LeadCell row={row} /> },
