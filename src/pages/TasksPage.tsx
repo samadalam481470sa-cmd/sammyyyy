@@ -4,7 +4,10 @@ import { Expand, History, Plus, X } from 'lucide-react'
 import { useData } from '@/data/DataContext'
 import { TASK_STATUSES } from '@/data/mockModules'
 import { isListedTask, isWorkingTask } from '@/lib/taskLifecycle'
-import { isOnTrackTask, isOverdueUnfinishedTask, sortVisibleTasks } from '@/lib/taskSort'
+import { isOverdueUnfinishedTask, sortVisibleTasks } from '@/lib/taskSort'
+import { projectBelongsToCompany, taskCompanyId } from '@/lib/companies'
+import { useCompanies } from '@/hooks/useCompanyData'
+import { TaskDueCell } from '@/components/tasks/TaskDueCell'
 import { taskWarning } from '@/lib/taskWarning'
 import { priorityChipClass, PRIORITY_LEGEND } from '@/lib/priorityStyles'
 import { NewTaskDrawer } from '@/components/tasks/NewTaskDrawer'
@@ -26,7 +29,10 @@ import { FilterChips, type ActiveFilterChip } from '@/components/shared/FilterCh
 import { isLast30, LAST_30_DAYS, type PeriodFilter } from '@/lib/reports'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 
-type TaskListFilter = 'all' | 'overdue' | 'on-track'
+type TaskListFilter = 'all' | 'overdue'
+const PRIORITIES = ['A', 'B', 'C'] as const
+const OPEN_STATUSES = ['Open', 'In Progress'] as const
+const dayOf = (value: string | null | undefined) => String(value ?? '').slice(0, 10)
 const KEY = 'tasks'
 
 const STATUS_STYLE: Record<string, string> = {
@@ -38,6 +44,7 @@ const STATUS_STYLE: Record<string, string> = {
 export function TasksPage() {
   const navigate = useNavigate()
   const { tasks, opportunities, users, saveTask, loading } = useData()
+  const { items: companies } = useCompanies()
   const [params, setParams] = useSearchParams()
   const [selectedId, setSelectedId] = useRestorableSelection(KEY)
   const [draftOpen, setDraftOpen] = useState(false)
@@ -51,6 +58,11 @@ export function TasksPage() {
   const [listFilter, setListFilter] = useSessionState<TaskListFilter>(`${KEY}:pill`, 'all')
   const [projectFilter, setProjectFilter] = useSessionState(`${KEY}:project`, '')
   const [ownerFilter, setOwnerFilter] = useSessionState(`${KEY}:owner`, '')
+  const [companyFilter, setCompanyFilter] = useSessionState(`${KEY}:company`, '')
+  const [priorityFilter, setPriorityFilter] = useSessionState(`${KEY}:priority`, '')
+  const [statusFilter, setStatusFilter] = useSessionState(`${KEY}:status`, '')
+  const [dueFrom, setDueFrom] = useSessionState(`${KEY}:dueFrom`, '')
+  const [dueTo, setDueTo] = useSessionState(`${KEY}:dueTo`, '')
   const [pageState, setPageState] = useSessionState(`${KEY}:page`, { key: '', page: 1 })
   const [notice, setNotice] = useState<string | null>(null)
   const editorRef = useRef<OpportunityEditorHandle>(null)
@@ -65,7 +77,7 @@ export function TasksPage() {
     let changed = false
     const value = params.get('filter')
     if (value === 'overdue' || value === 'on-track' || value === 'all') {
-      setListFilter(value)
+      setListFilter(value === 'overdue' ? 'overdue' : 'all')
       next.delete('filter')
       changed = true
     }
@@ -94,10 +106,16 @@ export function TasksPage() {
     () =>
       [...opportunities]
         .filter((o) => o.projectName.trim())
+        .filter((o) => !companyFilter || projectBelongsToCompany(o.id, companyFilter, opportunities))
         .sort((a, b) => (a.projectNumber ?? 0) - (b.projectNumber ?? 0))
         .map((o) => ({ id: o.id, label: o.projectName })),
-    [opportunities],
+    [opportunities, companyFilter],
   )
+  const companyOptions = useMemo(
+    () => [...companies].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ id: c.id, label: c.name })),
+    [companies],
+  )
+  const companyName = (id: string | null) => (id ? (companies.find((c) => c.id === id)?.name ?? '') : '')
   const ownerOptions = useMemo(() => {
     const names = new Set<string>()
     users.forEach((u) => names.add(u.name))
@@ -115,34 +133,50 @@ export function TasksPage() {
     const q = search.trim().toLowerCase()
     const rows = listed.filter((task) => {
       if (listFilter === 'overdue' && !isOverdueUnfinishedTask(task)) return false
-      if (listFilter === 'on-track' && !isOnTrackTask(task)) return false
+      const companyId = taskCompanyId(task, opportunities)
+      if (companyFilter && companyId !== companyFilter) return false
       if (projectFilter && task.opportunityId !== projectFilter) return false
       if (ownerFilter && (task.owner ?? '').trim() !== ownerFilter) return false
+      if (priorityFilter && task.priority !== priorityFilter) return false
+      if (statusFilter && task.status !== statusFilter) return false
+      if (dueFrom && (!task.dueDate || dayOf(task.dueDate) < dueFrom)) return false
+      if (dueTo && (!task.dueDate || dayOf(task.dueDate) > dueTo)) return false
       if (!q) return true
-      const entity = opportunities.find((o) => o.id === task.opportunityId)?.entityName ?? ''
-      return `${task.action} ${task.projectName} ${task.owner} ${entity} ${task.notes}`.toLowerCase().includes(q)
+      const company = companies.find((c) => c.id === companyId)?.name ?? ''
+      return `${task.action} ${task.projectName} ${task.owner} ${company} ${task.notes}`.toLowerCase().includes(q)
     })
     return sortVisibleTasks(rows)
-  }, [listed, search, opportunities, listFilter, projectFilter, ownerFilter])
+  }, [listed, search, opportunities, companies, listFilter, companyFilter, projectFilter, ownerFilter, priorityFilter, statusFilter, dueFrom, dueTo])
 
-  const filterKey = JSON.stringify([search, listFilter, projectFilter, ownerFilter])
+  const filterKey = JSON.stringify([search, listFilter, companyFilter, projectFilter, ownerFilter, priorityFilter, statusFilter, dueFrom, dueTo])
   const page = pageState.key === filterKey ? pageState.page : 1
   const view = paginate(visible, page, pageSize)
   const counts = {
     all: listed.length,
     overdue: working.filter((t) => isOverdueUnfinishedTask(t)).length,
-    onTrack: working.filter((t) => isOnTrackTask(t)).length,
   }
 
   const projectLabel = projectOptions.find((p) => p.id === projectFilter)?.label ?? ''
+  const dueLabel = dueFrom && dueTo ? `${formatDate(dueFrom)} – ${formatDate(dueTo)}` : dueFrom ? `from ${formatDate(dueFrom)}` : `until ${formatDate(dueTo)}`
   const chips: ActiveFilterChip[] = [
+    ...(companyFilter ? [{ key: 'company', label: `Company: ${companyName(companyFilter) || 'Unknown'}`, onRemove: () => setCompanyFilter('') }] : []),
     ...(projectFilter ? [{ key: 'project', label: `Project: ${projectLabel || 'Unknown'}`, onRemove: () => setProjectFilter('') }] : []),
     ...(ownerFilter ? [{ key: 'owner', label: `Owner: ${ownerFilter}`, onRemove: () => setOwnerFilter('') }] : []),
+    ...(priorityFilter ? [{ key: 'priority', label: `Priority: ${priorityFilter}`, onRemove: () => setPriorityFilter('') }] : []),
+    ...(statusFilter ? [{ key: 'status', label: `Status: ${statusFilter}`, onRemove: () => setStatusFilter('') }] : []),
+    ...(dueFrom || dueTo ? [{ key: 'due', label: `Due ${dueLabel}`, onRemove: () => { setDueFrom(''); setDueTo('') } }] : []),
   ]
   const clearAll = () => {
+    setCompanyFilter('')
     setProjectFilter('')
     setOwnerFilter('')
+    setPriorityFilter('')
+    setStatusFilter('')
+    setDueFrom('')
+    setDueTo('')
   }
+  const anyFilter = Boolean(companyFilter || projectFilter || ownerFilter || priorityFilter || statusFilter || dueFrom || dueTo)
+  const selectClass = 'h-9 w-full rounded-lg border border-border bg-surface px-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent/30'
 
   const selected = selectedId ? (tasks.find((t) => t.id === selectedId) ?? null) : null
   const closeEditor = () => setSelectedId(null)
@@ -172,12 +206,11 @@ export function TasksPage() {
         left={
           <SegmentButtons
             label="Task list"
-            value={listFilter}
+            value={listFilter === 'overdue' ? 'overdue' : 'all'}
             onChange={setListFilter}
             options={[
               { id: 'all', label: 'All Tasks', count: counts.all },
               { id: 'overdue', label: 'Overdue', count: counts.overdue },
-              { id: 'on-track', label: 'On Track', count: counts.onTrack },
             ]}
           />
         }
@@ -185,10 +218,51 @@ export function TasksPage() {
           <>
             <RecordCount count={visible.length} noun={['task', 'tasks']} />
             <FilterChips chips={chips} onClearAll={clearAll} />
-            <FilterPopover active={Boolean(projectFilter || ownerFilter)} testId="task-filter">
+            <FilterPopover active={anyFilter} testId="task-filter">
+              <div>
+                <FieldLabel>Company</FieldLabel>
+                <SearchSelect
+                  value={companyFilter || null}
+                  options={companyOptions}
+                  onChange={(v) => {
+                    setCompanyFilter(v ?? '')
+                    if (v && projectFilter && !projectBelongsToCompany(projectFilter, v, opportunities)) setProjectFilter('')
+                  }}
+                  placeholder="All companies"
+                  emptyText="No matching company"
+                />
+              </div>
               <div>
                 <FieldLabel>Project</FieldLabel>
                 <SearchSelect value={projectFilter || null} options={projectOptions} onChange={(v) => setProjectFilter(v ?? '')} placeholder="All projects" emptyText="No matching project" />
+              </div>
+              <div>
+                <FieldLabel>Due Date</FieldLabel>
+                <div className="flex items-center gap-1.5">
+                  <input type="date" aria-label="Due from" value={dueFrom} onChange={(e) => setDueFrom(e.target.value)} className={selectClass} data-testid="task-filter-due-from" />
+                  <span className="text-xs text-ink-muted">to</span>
+                  <input type="date" aria-label="Due to" value={dueTo} onChange={(e) => setDueTo(e.target.value)} className={selectClass} data-testid="task-filter-due-to" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <FieldLabel>Priority</FieldLabel>
+                  <select aria-label="Priority" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className={selectClass} data-testid="task-filter-priority">
+                    <option value="">All</option>
+                    {PRIORITIES.map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <FieldLabel>Status</FieldLabel>
+                  <select aria-label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectClass} data-testid="task-filter-status">
+                    <option value="">All</option>
+                    {OPEN_STATUSES.map((st) => (
+                      <option key={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
                 <FieldLabel>Owner</FieldLabel>
@@ -229,7 +303,7 @@ export function TasksPage() {
                       <WarningTriangle warning={taskWarning(task)} />
                     </span>
                     <span className="block truncate text-xs text-ink-muted">
-                      {task.projectName || 'No project'} · {task.owner || 'Unassigned'}
+                      {companyName(taskCompanyId(task, opportunities)) || 'No company'} · {task.projectName || '—'} · {task.owner || 'Unassigned'}
                     </span>
                     <span className="block text-xs text-ink-muted">Due {formatDate(task.dueDate)} · {task.status}</span>
                   </span>
@@ -244,7 +318,7 @@ export function TasksPage() {
               <col className="w-[14%]" />
               <col className="w-[13%]" />
               <col className="w-[14%]" />
-              <col className="w-[104px]" />
+              <col className="w-[112px]" />
               <col className="w-[30px]" />
               <col className="w-[164px]" />
             </colgroup>
@@ -252,8 +326,8 @@ export function TasksPage() {
               <tr>
                 <th className="py-3 pl-5 font-semibold">Priority</th>
                 <th className="px-3 py-3 font-semibold">Action</th>
-                <th className="px-3 py-3 font-semibold">Project</th>
                 <th className="px-3 py-3 font-semibold">Company</th>
+                <th className="px-3 py-3 font-semibold">Project</th>
                 <th className="px-3 py-3 font-semibold">Owner</th>
                 <th className="px-3 py-3 font-semibold">Due Date</th>
                 <th className="p-0 font-semibold">
@@ -264,7 +338,7 @@ export function TasksPage() {
             </thead>
             <tbody>
               {view.rows.map((task) => {
-                const entity = opportunities.find((o) => o.id === task.opportunityId)?.entityName ?? '—'
+                const company = companyName(taskCompanyId(task, opportunities)) || '—'
                 const warning = taskWarning(task)
                 return (
                   <tr
@@ -284,10 +358,12 @@ export function TasksPage() {
                         {task.action}
                       </span>
                     </td>
-                    <td className="truncate px-3 py-2.5 text-ink-muted">{task.projectName || '—'}</td>
-                    <td className="truncate px-3 py-2.5 text-ink-muted">{entity}</td>
+                    <td className="truncate px-3 py-2.5 text-ink-muted" title={company}>{company}</td>
+                    <td className="truncate px-3 py-2.5 text-ink-muted">{task.opportunityId ? task.projectName || '—' : '—'}</td>
                     <td className="truncate px-3 py-2.5 text-ink-muted">{task.owner || '—'}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-ink-muted">{formatDate(task.dueDate)}</td>
+                    <td className="px-3 py-1.5 whitespace-nowrap">
+                      <TaskDueCell task={task} />
+                    </td>
                     {/* Fixed column: every triangle lines up, whatever the length of the date. */}
                     <td className="p-0 text-center" data-testid={`task-warning-${task.id}`}>
                       <WarningTriangle warning={warning} />

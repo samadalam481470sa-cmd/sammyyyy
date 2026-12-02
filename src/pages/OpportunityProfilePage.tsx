@@ -33,6 +33,7 @@ import { OpportunityEditor } from '@/components/shared/OpportunityEditor'
 import { WarningTriangle } from '@/components/shared/WarningTriangle'
 import { NewTaskDrawer } from '@/components/tasks/NewTaskDrawer'
 import { TaskEditor } from '@/components/tasks/TaskEditor'
+import { TaskDueCell } from '@/components/tasks/TaskDueCell'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -605,7 +606,7 @@ function TaskTable({ rows, selectedId, onOpen, empty, drivingId = null, paused =
               </span>
             </td>
             <td className="truncate px-3 py-3.5 text-ink-muted">{task.owner || '—'}</td>
-            <td className="px-3 py-3.5 text-ink-muted">{formatDate(task.dueDate)}</td>
+            <td className="px-3 py-2">{paused ? <span className="text-ink-muted">{formatDate(task.dueDate)}</span> : <TaskDueCell task={task} />}</td>
             <td className="px-5 py-3.5 text-ink-muted">{task.archivedAt ? 'Archived' : paused && isUnfinishedTask(task) ? `${task.status} · Paused` : task.status}</td>
           </tr>
         ))}

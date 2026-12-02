@@ -21,7 +21,7 @@ Status keys: DONE · PARTIAL · NOT STARTED · BLOCKED
 | 0 | Foundation: types, server collections + integrity rules, client sync, company helpers + tests | DONE |
 | P1 | Relationships (companies) page, Company Profile (Overview/Opps/Contacts/Activity), opp↔company links, contact company + last contact date, backfill | DONE (Engagement/Tasks/Documents tabs are stubs until P2–P4) |
 | P2 | Engagement (All / Meetings & Notes / Emails / Follow-Ups), attachments + AI, Meeting History company link + publishing, Save email to Records | DONE |
-| P3 | Task company/project linking everywhere, Tasks page columns/filters, company + opportunity Tasks tabs | PARTIAL (TaskEditor company-first done; Tasks page + profile tabs next) |
+| P3 | Task company/project linking everywhere, Tasks page columns/filters, company + opportunity Tasks tabs | DONE |
 | P4 | Documents redesign (named entries, drawer, lifecycle dates, versions, company docs), remove Documents page | NOT STARTED |
 | P5 | Dashboard (remove 2 sections, Deals in Pipeline), attention ordering, Opportunities filters + column sort | PARTIAL (shared OpportunityTable + lib/opportunityOrder done; pages not switched yet) |
 | P6 | Contacts page filters; Meetings form company/project | PARTIAL (Meetings company/project done) |
