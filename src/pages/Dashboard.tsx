@@ -17,8 +17,7 @@ import { DEMO_DISCLAIMER } from '@/data/constants'
 import { useData } from '@/data/DataContext'
 import { useAuth } from '@/auth/AuthContext'
 import { sessionOwnerKey } from '@/lib/ownerKey'
-import { NewDealLeadModal } from '@/components/dealLeads/NewDealLeadModal'
-import { useDealLeads } from '@/hooks/useDealLeads'
+import { NewCompanyDrawer } from '@/components/companies/NewCompanyDrawer'
 import type {
   AcquisitionStage,
   ActivityItem,
@@ -65,8 +64,7 @@ export function Dashboard() {
     setSelectedId(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey])
-  const roster = useDealLeads()
-  const [leadModal, setLeadModal] = useState<'create' | 'self' | null>(null)
+  const [companyOpen, setCompanyOpen] = useState(false)
   const selected = selectedId ? (opportunities.find((o) => o.id === selectedId) ?? null) : null
   const setSelected = (opp: Opportunity | null) => setSelectedId(opp?.id ?? null)
   const activityArchive = useActivityArchive(owner)
@@ -208,7 +206,6 @@ export function Dashboard() {
       <TopHeader
         search={filters.search}
         onSearchChange={(search) => setFilters((prev) => ({ ...prev, search }))}
-        onNewOpportunity={() => setCreateOpen(true)}
       />
 
       <main data-testid="crm-dashboard" className="min-w-0 flex-1 px-6 py-6 lg:px-8">
@@ -253,10 +250,9 @@ export function Dashboard() {
             </div>
             <div className="flex flex-col gap-4 lg:col-span-2">
               <QuickActions
-                leadLabel="New Deal Lead"
                 onAction={(action) => {
-                  if (action === 'deal-lead') {
-                    setLeadModal('create')
+                  if (action === 'new-company') {
+                    setCompanyOpen(true)
                     return
                   }
                   if (action === 'new-opportunity') {
@@ -286,7 +282,14 @@ export function Dashboard() {
         onCreated={(opp) => showToast(`Created ${opp.projectName}`)}
       />
 
-      <NewDealLeadModal open={leadModal != null} mode={leadModal ?? 'self'} roster={roster} onClose={() => setLeadModal(null)} onCreated={(lead) => showToast(`Added deal lead: ${lead.name}`)} />
+      <NewCompanyDrawer
+        open={companyOpen}
+        onClose={() => setCompanyOpen(false)}
+        onCreated={(id) => {
+          showToast('Company created')
+          void navigate(`/companies/${encodeURIComponent(id)}`)
+        }}
+      />
 
       <OpportunityDrawer opportunity={selected} onClose={() => setSelected(null)} />
 

@@ -45,6 +45,8 @@ export function NewCompanyDrawer({ open, onClose, onCreated }: { open: boolean; 
     onCreated?.(record.id)
     return true
   }
+  const duplicate = companies.items.some((row) => normName(row.name) === normName(draft.name))
+  const canSave = !companyProblem(draft) && !duplicate
   const requestClose = () => (dirty ? setLeaving(true) : onClose())
   return (
     <CreationDrawer open={open} label="New Company" testId="new-company-drawer" onRequestClose={requestClose}>
@@ -53,12 +55,18 @@ export function NewCompanyDrawer({ open, onClose, onCreated }: { open: boolean; 
         <CompanyForm value={draft} onChange={setDraft} showErrors={showErrors} />
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
-        <p className="text-xs text-[var(--color-danger)]">{error}</p>
+        <p className="text-xs text-[var(--color-danger)]">{error ?? (duplicate && draft.name.trim() ? 'A company with that name already exists.' : '')}</p>
         <div className="flex gap-2">
           <button type="button" onClick={requestClose} className="h-9 rounded-lg border border-border px-3 text-sm font-semibold text-ink hover:bg-canvas">
             Cancel
           </button>
-          <button type="button" onClick={save} className="h-9 rounded-lg bg-navy-900 px-4 text-sm font-semibold text-white hover:bg-navy-800" data-testid="company-create-save">
+          <button
+            type="button"
+            onClick={save}
+            disabled={!canSave}
+            className={`h-9 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed ${canSave ? 'bg-navy-900 text-white hover:bg-navy-800' : 'border border-border bg-white text-ink-muted'}`}
+            data-testid="company-create-save"
+          >
             Save Company
           </button>
         </div>
