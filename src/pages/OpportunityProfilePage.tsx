@@ -21,6 +21,7 @@ import { dealIdFromOpportunity } from '@/lib/dealId'
 import { customDocumentsForOpportunity, DOCUMENT_SLOT_META, hasAttachedFile, slotDocument } from '@/lib/documentSlots'
 import { isDeletedTask, isHistoryTask, isUnfinishedTask } from '@/lib/taskLifecycle'
 import { sortVisibleTasks } from '@/lib/taskSort'
+import { targetCompanyId } from '@/lib/companies'
 import { taskWarning } from '@/lib/taskWarning'
 import { formatCurrency, formatDate, formatRelativeTime } from '@/utils/dashboard'
 import { DocumentWorkspace } from '@/components/documents/DocumentWorkspace'
@@ -553,7 +554,7 @@ export function OpportunityProfilePage() {
       <MeetingDrawer api={meetingsApi} meeting={myMeetings.find((m) => m.id === meetingId) ?? null} onClose={() => setMeetingId(null)} hideProfileLink />
       <AddMeetingDrawer open={addMeeting} onClose={() => setAddMeeting(false)} api={meetingsApi} seedOpportunityId={opportunityId} onSaved={(m) => setMeetingId(m.id)} />
       <NewTaskDrawer open={newTask} onClose={() => setNewTask(false)} seed={{ opportunityId }} onCreated={(task) => setTaskId(task.id)} />
-      <NewRelationshipDrawer open={newContact} api={contactsApi} seedProjectIds={[opportunityId]} onClose={() => setNewContact(false)} onCreated={(contact) => setContactId(contact.id)} />
+      <NewRelationshipDrawer open={newContact} api={contactsApi} seedProjectIds={[opportunityId]} seedCompanyId={targetCompanyId(opportunity)} onClose={() => setNewContact(false)} onCreated={(contact) => setContactId(contact.id)} />
     </div>
   )
 }

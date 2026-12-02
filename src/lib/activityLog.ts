@@ -19,6 +19,7 @@ export function makeActivity(input: {
   timestamp?: string
   targetType?: ActivityItem['targetType']
   targetId?: string
+  companyId?: string
 }): ActivityItem {
   return {
     id: activityId(),
@@ -30,6 +31,7 @@ export function makeActivity(input: {
     type: input.type,
     targetType: input.targetType,
     targetId: input.targetId,
+    ...(input.companyId ? { companyId: input.companyId } : {}),
   }
 }
 

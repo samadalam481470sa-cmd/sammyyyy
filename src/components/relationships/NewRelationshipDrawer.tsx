@@ -12,9 +12,12 @@ interface NewRelationshipDrawerProps {
   /** The page's own contacts collection, when it already has one. */
   api?: ResourceApi<ContactRecord>
   seedProjectIds?: string[]
+  /** Company Profile: the new contact belongs to this company. */
+  lockCompanyId?: string
+  seedCompanyId?: string | null
 }
 
-function Drawer({ open, onClose, onCreated, api, seedProjectIds }: NewRelationshipDrawerProps & { api: ResourceApi<ContactRecord> }) {
+function Drawer({ open, onClose, onCreated, api, seedProjectIds, lockCompanyId, seedCompanyId }: NewRelationshipDrawerProps & { api: ResourceApi<ContactRecord> }) {
   const editor = useRef<OpportunityEditorHandle>(null)
   const [key, setKey] = useState(0)
   const [lastOpen, setLastOpen] = useState(open)
@@ -30,6 +33,8 @@ function Drawer({ open, onClose, onCreated, api, seedProjectIds }: NewRelationsh
         api={api}
         contact={null}
         seedProjectIds={seedProjectIds}
+        lockCompanyId={lockCompanyId}
+        seedCompanyId={seedCompanyId}
         onClose={onClose}
         onSaved={(created) => {
           onCreated?.(created)

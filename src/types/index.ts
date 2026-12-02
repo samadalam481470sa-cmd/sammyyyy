@@ -148,8 +148,10 @@ export interface ActivityItem {
   projectId?: string
   timestamp: string
   type: ActivityType
-  targetType?: 'opportunity' | 'task' | 'document'
+  targetType?: 'opportunity' | 'task' | 'document' | 'company' | 'engagement' | 'contact'
   targetId?: string
+  /** Company this change belongs to (Company Profile > Activity). */
+  companyId?: string
 }
 
 export interface AttentionAlert {
@@ -220,5 +222,6 @@ export type OpportunityUpdate = Partial<
     | 'closingSnapshot'
     | 'completionCorrections'
     | 'updatedAt'
+    | 'companyLinks'
   >
 >

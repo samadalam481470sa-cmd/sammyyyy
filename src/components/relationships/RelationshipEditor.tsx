@@ -7,12 +7,14 @@ import { dealIdFromOpportunity } from '@/lib/dealId'
 import { appendDemoChange } from '@/lib/demoStore'
 import { saveButtonLabel } from '@/lib/persistenceMode'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { CreatableSelect, matchExistingOption } from '@/components/shared/CreatableSelect'
 import { useEditorGuard, type OpportunityEditorHandle } from '@/components/shared/EditorGuardContext'
 import { MultiSearchSelect } from '@/components/shared/MultiSearchSelect'
 import { SearchSelect } from '@/components/shared/SearchSelect'
 import { UnsavedChangesDialog } from '@/components/shared/UnsavedChangesDialog'
 import { DrawerHeader, InitialsAvatar, ModalHeader } from '@/components/shared/Overlay'
+import { useCompanies, useEngagements } from '@/hooks/useCompanyData'
+import { derivedLastContactDate, lastContactDisplay, opportunityHasCompany } from '@/lib/companies'
+import { formatDate } from '@/utils/dashboard'
 
 /** Soft status chips: pale green Active, neutral gray Inactive, muted pale red Do Not Contact. */
 export const RELATIONSHIP_STATUS_CHIP: Record<string, string> = {
@@ -44,28 +46,30 @@ export function blankContact(): ContactRecord {
 type Draft = {
   name: string
   company: string
+  companyId: string | null
   title: string
   email: string
   phone: string
   category: string
   projectIds: string[]
   status: string
-  lastContactDate: string
+  lastContactOverride: string
   notes: string
 }
 
-function toDraft(contact: ContactRecord | null, seedProjectIds: string[] = []): Draft {
+function toDraft(contact: ContactRecord | null, seedProjectIds: string[] = [], seedCompanyId: string | null = null): Draft {
   const row = contact ?? blankContact()
   return {
     name: row.name ?? '',
     company: row.company ?? '',
+    companyId: contact ? (row.companyId ?? null) : seedCompanyId,
     title: row.title ?? '',
     email: row.email ?? '',
     phone: row.phone ?? '',
     category: row.category ?? '',
     projectIds: contact ? contactProjectIds(row) : seedProjectIds,
     status: row.status || 'Active',
-    lastContactDate: row.lastContactDate ?? '',
+    lastContactOverride: (row.lastContactOverride ?? '').slice(0, 10),
     notes: row.notes ?? '',
   }
 }
@@ -83,6 +87,10 @@ interface RelationshipEditorProps {
   contact: ContactRecord | null
   /** Projects pre-selected when creating (e.g. from an opportunity profile). */
   seedProjectIds?: string[]
+  /** Company Profile context: the company is set and cannot be changed here. */
+  lockCompanyId?: string
+  /** Company pre-selected when creating (e.g. the deal's target company), still changeable. */
+  seedCompanyId?: string | null
   onClose: () => void
   onSaved?: (contact: ContactRecord) => void
   onDeleted?: () => void
@@ -93,15 +101,17 @@ const label = 'block text-[11px] font-semibold tracking-[0.06em] text-ink-muted 
 const input = 'mt-1.5 h-10 w-full rounded-lg border border-border px-3 text-sm font-normal text-ink normal-case outline-none focus:border-accent focus:ring-2 focus:ring-accent/20'
 
 export const RelationshipEditor = forwardRef<OpportunityEditorHandle, RelationshipEditorProps>(function RelationshipEditor(
-  { api, contact, seedProjectIds, onClose, onSaved, onDeleted, footerExtra },
+  { api, contact, seedProjectIds, lockCompanyId, seedCompanyId, onClose, onSaved, onDeleted, footerExtra },
   ref,
 ) {
-  const { opportunities, confirmSaved } = useData()
+  const { opportunities, confirmSaved, logCompanyActivity } = useData()
+  const companiesApi = useCompanies()
+  const engagementsApi = useEngagements()
   const guard = useEditorGuard()
   const creating = contact == null
   // The record as loaded is the saved baseline, so opening a row is never "unsaved" (fix for first-click warning).
-  const [baseline, setBaseline] = useState<Draft>(() => toDraft(contact, seedProjectIds))
-  const [draft, setDraft] = useState<Draft>(() => toDraft(contact, seedProjectIds))
+  const [baseline, setBaseline] = useState<Draft>(() => toDraft(contact, seedProjectIds, lockCompanyId ?? seedCompanyId ?? null))
+  const [draft, setDraft] = useState<Draft>(() => toDraft(contact, seedProjectIds, lockCompanyId ?? seedCompanyId ?? null))
   const [categoryQuery, setCategoryQuery] = useState(() => contact?.category ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -112,7 +122,7 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
   const savingRef = useRef(false)
 
   useEffect(() => {
-    const next = toDraft(contact, seedProjectIds)
+    const next = toDraft(contact, seedProjectIds, lockCompanyId ?? seedCompanyId ?? null)
     setBaseline(next)
     setDraft(next)
     setCategoryQuery(contact?.category ?? '')
@@ -127,7 +137,10 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
   const [showErrors, setShowErrors] = useState(false)
   const problems = {
     name: draft.name.trim() ? null : 'Enter a name.',
-    projects: creating && !draft.projectIds.some((id) => opportunities.some((opp) => opp.id === id)) ? 'Link at least one project. A company does not replace a linked project.' : null,
+    // Older contacts without a company keep their project links until someone chooses a company.
+    projects: draft.companyId && draft.projectIds.some((id) => !opportunityHasCompany(opportunities.find((opp) => opp.id === id), draft.companyId!))
+      ? 'Each linked project must belong to the contact’s company.'
+      : null,
   }
   const valid = !problems.name && !problems.projects
   const canSave = dirty && !saving
@@ -155,15 +168,25 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
   }, [api.items])
   const filteredCategories = categories.filter((category) => category.toLowerCase().includes(categoryQuery.trim().toLowerCase()))
 
-  // Companies from current records; the stored employer is always kept as an option.
-  const companies = useMemo(
-    () => [...new Set([...opportunities.map((opp) => opp.entityName), ...api.items.map((item) => item.company), draft.company].map((name) => name?.trim()).filter(Boolean) as string[])],
-    [opportunities, api.items, draft.company],
+  const companyOptions = useMemo(
+    () => [...companiesApi.items].sort((a, b) => a.name.localeCompare(b.name)).map((company) => ({ id: company.id, label: company.name, detail: company.organizationType || undefined })),
+    [companiesApi.items],
   )
+  const companyName = (id: string | null) => companiesApi.items.find((row) => row.id === id)?.name ?? ''
+  // Only the company's own projects can be linked; a project from a different company is never offered.
   const projectOptions = useMemo(
-    () => opportunities.map((opp) => ({ id: opp.id, label: opp.projectName, detail: `${dealIdFromOpportunity(opp)} · ${opp.entityName}` })),
-    [opportunities],
+    () =>
+      opportunities
+        // Links already on the record stay readable; new choices come from the company's projects only.
+        .filter((opp) => (draft.companyId && opportunityHasCompany(opp, draft.companyId)) || draft.projectIds.includes(opp.id))
+        .map((opp) => ({ id: opp.id, label: opp.projectName, detail: `${dealIdFromOpportunity(opp)} · ${opp.entityName}` })),
+    [opportunities, draft.companyId, draft.projectIds],
   )
+  const derivedContact = useMemo(
+    () => (contact ? derivedLastContactDate({ id: contact.id, email: draft.email }, engagementsApi.items) : null),
+    [contact, draft.email, engagementsApi.items],
+  )
+  const lastContact = lastContactDisplay({ lastContactOverride: draft.lastContactOverride || null, lastContactDate: contact?.lastContactDate ?? null }, derivedContact)
 
   const persist = async (): Promise<boolean> => {
     if (savingRef.current) return false
@@ -177,7 +200,8 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
     const primaryOpp = opportunities.find((opp) => opp.id === primary)
     const payload: Partial<ContactRecord> = {
       name: draft.name.trim(),
-      company: matchExistingOption(draft.company, companies),
+      company: draft.companyId ? companyName(draft.companyId) || draft.company.trim() : draft.company.trim(),
+      companyId: draft.companyId,
       title: draft.title.trim(),
       email: draft.email.trim(),
       phone: draft.phone.trim(),
@@ -186,7 +210,8 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
       opportunityIds: ids,
       projectName: primaryOpp?.projectName ?? '',
       status: draft.status,
-      lastContactDate: draft.lastContactDate || null,
+      lastContactDate: derivedContact ?? contact?.lastContactDate ?? null,
+      lastContactOverride: draft.lastContactOverride || null,
       notes: draft.notes,
     }
     if (creating) {
@@ -206,6 +231,9 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
       const result = creating ? await api.create({ ...blankContact(), ...payload }) : await api.save(contact!.id, payload)
       // "Saved" appears only after the server has answered.
       await confirmSaved({ resource: 'contacts', items: before })
+      if (payload.companyId) {
+        logCompanyActivity({ message: `${creating ? 'Added' : 'Updated'} contact ${payload.name}`, companyId: payload.companyId, companyName: companyName(payload.companyId), targetType: 'contact', targetId: result.id, type: creating ? 'create' : 'update' })
+      }
       const snap = toDraft(result)
       setBaseline(snap)
       setDraft(snap)
@@ -288,16 +316,27 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
           <input data-testid="relationship-name" value={draft.name} onChange={(e) => set('name', e.target.value)} className={input} />
           {showErrors && problems.name && <span className="mt-1 block text-xs font-medium tracking-normal text-attention normal-case" data-testid="relationship-name-error">{problems.name}</span>}
         </label>
-        <div>
+        <div data-testid="relationship-company">
           <span className={label}>Company</span>
-          <CreatableSelect
-            testId="relationship-company"
-            value={draft.company}
-            options={companies}
-            onChange={(value) => set('company', value)}
-            placeholder="Search saved companies or type one"
-            createLabel={(value) => `Use “${value}” as the company`}
-          />
+          {lockCompanyId ? (
+            <p className={`${input} flex items-center bg-canvas text-ink-muted`}>{companyName(lockCompanyId) || 'This company'}</p>
+          ) : (
+            <div className="mt-1.5">
+              <SearchSelect
+                value={draft.companyId}
+                options={companyOptions}
+                onChange={(id) => {
+                  // Projects of the previous company cannot stay linked.
+                  setDraft((prev) => ({ ...prev, companyId: id, company: companyName(id) || prev.company, projectIds: id ? prev.projectIds.filter((pid) => opportunityHasCompany(opportunities.find((opp) => opp.id === pid), id)) : [] }))
+                  setError(null)
+                  setMessage(null)
+                }}
+                placeholder="Search companies"
+                emptyText="No matching companies. Add it under Relationships."
+              />
+            </div>
+          )}
+          {!draft.companyId && draft.company.trim() && <p className="mt-1 text-[11px] text-ink-muted">Saved company text: “{draft.company}”. Choose the matching company to link projects.</p>}
         </div>
         <label className={label}>
           Title
@@ -310,11 +349,11 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
             values={draft.projectIds}
             options={projectOptions}
             onChange={(ids) => set('projectIds', ids)}
-            placeholder="Search projects"
-            emptyText="No matching projects"
+            placeholder={draft.companyId ? 'Search this company’s projects' : 'Choose a company first'}
+            emptyText={draft.companyId ? 'This company has no linked projects' : 'Choose a company first'}
           />
-          {showErrors && problems.projects && <p className="mt-1 text-xs font-medium text-attention" data-testid="relationship-projects-error">{problems.projects}</p>}
-          <p className="mt-1 text-[11px] text-ink-muted">Company and projects are separate: an advisor can work for a different firm than the target.</p>
+          {(showErrors || dirty) && problems.projects && <p className="mt-1 text-xs font-medium text-attention" data-testid="relationship-projects-error">{problems.projects}</p>}
+          <p className="mt-1 text-[11px] text-ink-muted">Only projects linked to the contact’s company are offered. A contact can have no project.</p>
         </div>
         <label className={label}>
           Email
@@ -359,10 +398,24 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
             ))}
           </select>
         </label>
-        <label className={label}>
-          Last Contact
-          <input type="date" value={draft.lastContactDate} onChange={(e) => set('lastContactDate', e.target.value)} className={input} />
-        </label>
+        <div data-testid="relationship-last-contact">
+          <span className={label}>Last Contact Date</span>
+          <p className="mt-1 text-sm text-ink">
+            {lastContact.date ? formatDate(lastContact.date) : '—'}{' '}
+            <span className="text-xs text-ink-muted">
+              {lastContact.source === 'manual' ? '(manual override)' : lastContact.source === 'derived' ? '(from latest engagement or saved email)' : lastContact.source === 'legacy' ? '(entered earlier)' : ''}
+            </span>
+          </p>
+          <div className="mt-1 flex items-center gap-2">
+            <input type="date" value={draft.lastContactOverride} onChange={(e) => set('lastContactOverride', e.target.value)} className={`${input} mt-0`} aria-label="Manual Last Contact Date" />
+            {draft.lastContactOverride && (
+              <button type="button" className="h-10 shrink-0 rounded-lg border border-border px-3 text-xs font-semibold text-ink-muted hover:bg-canvas" onClick={() => set('lastContactOverride', '')}>
+                Clear override
+              </button>
+            )}
+          </div>
+          <p className="mt-1 text-[11px] text-ink-muted">Leave blank to use the date of the latest logged engagement or saved email. A manual date is kept until you clear it.</p>
+        </div>
         <label className={label}>
           Notes
           <textarea value={draft.notes} onChange={(e) => set('notes', e.target.value)} className={`${input} h-auto min-h-20 py-2`} />
@@ -372,7 +425,7 @@ export const RelationshipEditor = forwardRef<OpportunityEditorHandle, Relationsh
       <div className="shrink-0 space-y-2 border-t border-border bg-surface px-5 py-3">
         {error && <p className="text-xs text-attention">{error}</p>}
         {message && !dirty && <p className="text-xs text-success">{message}</p>}
-        {dirty && !valid && !showErrors && <p className="text-xs text-ink-muted">{creating ? 'Name and at least one Linked Project are required.' : 'Add a name to save this contact.'}</p>}
+        {dirty && !valid && !showErrors && <p className="text-xs text-ink-muted">{problems.projects ?? 'Add a name to save this contact.'}</p>}
         <button
           type="button"
           data-testid="relationship-save"

@@ -5,6 +5,7 @@ import { useData, type LastImport } from '@/data/DataContext'
 import { InstallAppButton } from '@/components/shared/InstallAppButton'
 import { ExcelImportAction } from '@/components/dashboard/ExcelImportAction'
 import { ImportReview } from '@/components/settings/ImportReview'
+import { CompanyBackfillCard } from '@/components/settings/CompanyBackfillCard'
 import { loadCrmMeetings } from '@/lib/crmMeetings'
 import { calendarOwnerKey, calendarOwnerLabel } from '@/lib/meetingCalendar'
 import { SCHEMA_VERSION } from '@/lib/portableDatabase'
@@ -112,6 +113,8 @@ export function SettingsPage() {
           </p>
           <ExcelImportAction />
         </section>
+
+        <CompanyBackfillCard />
 
         <section data-testid="settings-database" className={card}>
           <h2 className={heading}>Database Backup</h2>

@@ -149,6 +149,8 @@ interface DataContextValue {
   syncLeadName: (leadId: string, name: string) => void
   /** A saved change to the roster, for Recent Activity. */
   logLeadActivity: (message: string, lead: Pick<DealLead, 'name'>) => void
+  /** A saved company-level change (company, contact, engagement…), for Recent Activity and Company > Activity. */
+  logCompanyActivity: (input: { message: string; companyId: string; companyName: string; type?: ActivityItem['type']; targetType?: ActivityItem['targetType']; targetId?: string; projectId?: string }) => void
 }
 
 export interface ConflictNotice {
@@ -1410,6 +1412,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner, user])
 
+  const logCompanyActivity = useCallback<DataContextValue['logCompanyActivity']>((input) => {
+    pushActivity(
+      makeActivity({
+        actor: user?.name ?? null,
+        message: input.message,
+        projectName: input.companyName,
+        projectId: input.projectId,
+        type: input.type ?? 'update',
+        targetType: input.targetType ?? 'company',
+        targetId: input.targetId ?? input.companyId,
+        companyId: input.companyId,
+      }),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner, user])
+
   const downloadDatabase = useCallback(() => {
     const contacts = loadOwnedCollection<ContactRecord>('contacts', owner, [])
     downloadPortableDatabase(
@@ -1688,6 +1706,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       undoDeleteDealLead,
       syncLeadName,
       logLeadActivity,
+      logCompanyActivity,
     }),
     [
       opportunities,
@@ -1715,6 +1734,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       undoDeleteDealLead,
       syncLeadName,
       logLeadActivity,
+      logCompanyActivity,
     ],
   )
 
