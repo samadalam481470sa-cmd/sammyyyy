@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, FileText, Plus } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Plus } from 'lucide-react'
 import { SideDrawer } from '@/components/shared/Overlay'
 import { StatusStageControls, type StatusStageDraft } from '@/components/opportunities/StatusStageControls'
 import { UnsavedChangesDialog } from '@/components/shared/UnsavedChangesDialog'
 import { useEditorGuard } from '@/components/shared/EditorGuardContext'
 import { MeetingDrawer } from '@/components/meetings/MeetingDrawer'
+import { OpportunityMeetingsSplit } from '@/components/meetings/OpportunityMeetingsSplit'
 import { AddMeetingDrawer } from '@/components/meetings/AddMeetingDrawer'
 import { useCrmMeetings } from '@/hooks/useCrmMeetings'
-import { meetingTitle } from '@/types/crmMeeting'
 import { priorityChipClass } from '@/lib/priorityStyles'
 import { useData } from '@/data/DataContext'
 import { useDealLeads } from '@/hooks/useDealLeads'
@@ -101,6 +101,7 @@ export function OpportunityProfilePage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [meetingId, setMeetingId] = useState<string | null>(null)
   const [addMeeting, setAddMeeting] = useState(false)
+  const [meetingFocus, setMeetingFocus] = useState<string | null>(null)
   const meetingsApi = useCrmMeetings()
   const myMeetings = useMemo(() => meetingsApi.meetings.filter((m) => m.opportunityId === opportunityId).sort((a, b) => b.start.localeCompare(a.start)), [meetingsApi.meetings, opportunityId])
   const panel = useRef<OpportunityEditorHandle>(null)
@@ -433,29 +434,7 @@ export function OpportunityProfilePage() {
         )}
 
         {tab === 'meetings' && (
-          <div className="custom-scroll min-h-0 flex-1 overflow-y-auto">
-            <Card title={`My meetings (${myMeetings.length})`} action={<button type="button" className={addButton} onClick={() => setAddMeeting(true)} data-testid="profile-add-meeting"><Plus className="h-4 w-4" /> Add Meeting</button>}>
-              <p className="border-b border-border bg-canvas px-5 py-2 text-xs text-ink-muted">Only your own saved acquisition meetings for {opportunity.projectName} are shown. Other users do not see them.</p>
-              {myMeetings.length === 0 ? (
-                <Empty>No saved meetings for this opportunity yet. Save one from Meetings, or add a past meeting here.</Empty>
-              ) : (
-                <ul className="divide-y divide-border" data-testid="profile-meetings">
-                  {myMeetings.map((m) => (
-                    <li key={m.id}>
-                      <button type="button" data-focused-row={focusMeeting === m.id ? 'true' : undefined} onClick={() => setMeetingId(m.id)} className={`flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-accent-soft/30 ${focusMeeting === m.id ? 'bg-accent-soft/60' : ''}`}>
-                        <span className="w-24 shrink-0 text-xs text-ink-muted">{new Date(m.start).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-navy-900">{meetingTitle(m)}</span>
-                          <span className="block truncate text-xs text-ink-muted">{m.transcript ? 'Transcript' : 'No transcript'}{m.summary.status === 'ready' ? ' · AI summary' : ''}{m.recordingUrl ? ' · Recording link' : ''}</span>
-                        </span>
-                        {m.transcript && <FileText className="h-4 w-4 shrink-0 text-accent" />}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          </div>
+          <OpportunityMeetingsSplit api={meetingsApi} meetings={myMeetings} projectName={opportunity.projectName} focusId={meetingFocus ?? focusMeeting} onAdd={() => setAddMeeting(true)} onEditDetails={setMeetingId} />
         )}
 
         {tab === 'activity' && (
@@ -520,7 +499,7 @@ export function OpportunityProfilePage() {
         {selectedContact && <RelationshipEditor ref={panel} api={contactsApi} contact={selectedContact} onClose={() => setContactId(null)} onDeleted={() => setContactId(null)} />}
       </SideDrawer>
       <MeetingDrawer api={meetingsApi} meeting={myMeetings.find((m) => m.id === meetingId) ?? null} onClose={() => setMeetingId(null)} hideProfileLink />
-      <AddMeetingDrawer open={addMeeting} onClose={() => setAddMeeting(false)} api={meetingsApi} seedOpportunityId={opportunityId} onSaved={(m) => setMeetingId(m.id)} />
+      <AddMeetingDrawer open={addMeeting} onClose={() => setAddMeeting(false)} api={meetingsApi} seedOpportunityId={opportunityId} onSaved={(m) => setMeetingFocus(m.id)} seedCompanyId={targetCompanyId(opportunity)} />
       <NewTaskDrawer open={newTask} onClose={() => setNewTask(false)} lockOpportunityId={opportunityId} onCreated={(task) => setTaskId(task.id)} />
       <NewRelationshipDrawer open={newContact} api={contactsApi} seedProjectIds={[opportunityId]} seedCompanyId={targetCompanyId(opportunity)} onClose={() => setNewContact(false)} onCreated={(contact) => setContactId(contact.id)} />
     </div>

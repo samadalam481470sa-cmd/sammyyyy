@@ -7,8 +7,8 @@ Branch `sprint/dec-2026-followup` (from merged PR #13). Status per priority:
 | P1 | Demo-only reset (Settings › Demo Data): Company A–T, 49 deals, contacts, tasks; preview + typed confirm; idempotent | DONE (code). NOT APPLIED: the user runs it from Settings after reviewing the preview |
 | P2 | Dashboard quick actions/header button/icon alignment; Relationships filter; Save Company gating; fit rows; company attention badge | DONE |
 | P3 | Company Profile Needs Attention pill (same rules as card badge, `lib/companyAttention.ts`) | DONE |
-| P4 | Engagement views (All/Meetings/Emails/Follow-Ups), click routing, Meetings split view, Opportunity Meetings split view | NOT STARTED |
-| P5 | Email Saved state, Saved rows open Email page, Back-to-company hydration, project preselect | NOT STARTED |
+| P4 | Engagement views (All/Meetings/Emails/Follow-Ups), click routing, Meetings split view, Opportunity Meetings split view | DONE |
+| P5 | Email Saved state, Saved rows open Email page (`/email?saved=`), Back-to-company hydration (in-memory cache + scroll), project preselect | DONE |
 | P6 | Tasks consistency between Company and Opportunity profiles | NOT STARTED |
 | P7 | New Document centered modal, icon tiles, Summarizing spinner | NOT STARTED |
 | P8 | QA, PR, handoff | NOT STARTED |

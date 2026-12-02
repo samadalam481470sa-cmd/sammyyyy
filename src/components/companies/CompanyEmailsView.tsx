@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams, type NavigateFunction } from 'react-router-dom'
 import { Check, Mail, RefreshCw } from 'lucide-react'
 import { useAuth } from '@/auth/AuthContext'
@@ -39,6 +39,25 @@ function snapshot(m: MailMessage, attachments: { name: string; size: number }[])
   }
 }
 
+/**
+ * My Outlook Emails, kept for this browser tab while you move between the Email page and the
+ * company, so Back to Company shows the list straight away (it refreshes quietly behind it).
+ * Memory only: mailbox content is never written to storage.
+ */
+const outlookCache = new Map<string, { key: string; mail: MailMessage[] }>()
+const scrollKey = (companyId: string) => `company:${companyId}:emailsScroll`
+
+/**
+ * Linked Project for Save to Records: one valid project is used without asking, several are a
+ * choice, none means company-only. The person still reviews and confirms the share itself.
+ */
+export function emailProjectChoice(projectIds: readonly string[], existing: string | null): { mode: 'none' | 'single' | 'choose'; projectId: string | null } {
+  if (existing && projectIds.includes(existing)) return { mode: projectIds.length > 1 ? 'choose' : 'single', projectId: existing }
+  if (projectIds.length === 0) return { mode: 'none', projectId: null }
+  if (projectIds.length === 1) return { mode: 'single', projectId: projectIds[0] }
+  return { mode: 'choose', projectId: null }
+}
+
 /** Saved (shared) correspondence and this person's own Outlook messages with the company's contacts. */
 export function CompanyEmailsView({ company, contacts, onOpenSaved, navigate }: { company: CompanyRecord; contacts: ContactRecord[]; onOpenSaved: (id: string) => void; navigate: NavigateFunction }) {
   const [params, setParams] = useSearchParams()
@@ -57,10 +76,16 @@ export function CompanyEmailsView({ company, contacts, onOpenSaved, navigate }: 
   const saved = useMemo(() => engagements.items.filter((row) => row.companyId === company.id && row.source.kind === 'email').sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)), [engagements.items, company.id])
   const q = search.trim().toLowerCase()
 
-  const [mail, setMail] = useState<MailMessage[] | null>(null)
+  // The addresses we search with; the list is fetched again whenever they change (contacts load late).
+  const emailsKey = people.map((c) => normName(c.email)).filter(Boolean).sort().join(',')
+  const cached = outlookCache.get(company.id)
+  const [mail, setMail] = useState<MailMessage[] | null>(() => cached?.mail ?? null)
+  const [fetchedKey, setFetchedKey] = useState<string | null>(null)
   const [state, setState] = useState<'idle' | 'loading' | 'no-outlook' | 'error'>('idle')
   const [mailError, setMailError] = useState<string | null>(null)
   const [saving, setSaving] = useState<MailMessage | null>(null)
+  /** Messages saved in this visit, so their rows show Saved at once. */
+  const [justSaved, setJustSaved] = useState<Set<string>>(() => new Set())
   const load = useCallback(async () => {
     setState('loading')
     setMailError(null)
@@ -70,23 +95,41 @@ export function CompanyEmailsView({ company, contacts, onOpenSaved, navigate }: 
         setState('no-outlook')
         return
       }
-      setMail(await outlookMessagesWithContacts(token, people.map((c) => c.email)))
+      const rows = await outlookMessagesWithContacts(token, emailsKey ? emailsKey.split(',') : [])
+      outlookCache.set(company.id, { key: emailsKey, mail: rows })
+      setMail(rows)
+      setFetchedKey(emailsKey)
       setState('idle')
     } catch (err) {
       setMailError(err instanceof Error ? err.message : 'Outlook could not be read.')
       setState('error')
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [company.id, people.map((c) => c.email).join(',')])
+  }, [company.id, emailsKey])
   useEffect(() => {
-    if (sub === 'outlook' && mail == null && state === 'idle') void load()
-  }, [sub, mail, state, load])
+    if (sub !== 'outlook' || !emailsKey || state === 'loading') return
+    if (fetchedKey !== emailsKey) void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sub, emailsKey, fetchedKey])
+  // Back from the Email page: put the list where it was.
+  const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const saved = Number(sessionStorage.getItem(scrollKey(company.id)) ?? '')
+    if (!saved || !mail?.length) return
+    const scroller = rootRef.current?.closest('.custom-scroll')
+    if (scroller) scroller.scrollTop = saved
+    sessionStorage.removeItem(scrollKey(company.id))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(mail?.length), sub])
+  const rememberScroll = () => {
+    const scroller = rootRef.current?.closest('.custom-scroll')
+    if (scroller) sessionStorage.setItem(scrollKey(company.id), String(Math.round(scroller.scrollTop)))
+  }
 
   const projectName = (id: string | null) => (id ? opportunities.find((o) => o.id === id)?.projectName : null)
   const back = `${location.pathname}${location.search}`
 
   return (
-    <div data-testid="company-emails">
+    <div ref={rootRef} data-testid="company-emails">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-2.5">
         <div className="inline-flex rounded-lg border border-border p-0.5" role="tablist">
           {(['saved', 'outlook'] as const).map((id) => (
@@ -112,13 +155,16 @@ export function CompanyEmailsView({ company, contacts, onOpenSaved, navigate }: 
             })
             .filter((r) => !q || `${r.subject} ${r.contact}`.toLowerCase().includes(q))}
           empty="No emails saved for this company yet. Open My Outlook Emails and choose Save to Records on the messages worth keeping."
-          onOpen={onOpenSaved}
+          onOpen={(id) => {
+            rememberScroll()
+            onOpenSaved(id)
+          }}
         />
       ) : state === 'no-outlook' ? (
         <p className="px-6 py-10 text-center text-sm text-ink-muted">
           Connect Outlook on the <button type="button" className="font-semibold text-navy-900 hover:underline" onClick={() => navigate('/email')}>Email</button> page to see your own messages with {company.name}’s contacts. They stay private until you save one.
         </p>
-      ) : state === 'loading' && !mail ? (
+      ) : (state === 'loading' || (!fetchedKey && Boolean(emailsKey))) && !mail ? (
         <p className="px-6 py-10 text-center text-sm text-ink-muted">Reading your Outlook messages with {people.length} contact{people.length === 1 ? '' : 's'}…</p>
       ) : state === 'error' ? (
         <p className="px-6 py-10 text-center text-sm text-attention">{mailError}</p>
@@ -136,18 +182,27 @@ export function CompanyEmailsView({ company, contacts, onOpenSaved, navigate }: 
                 subject: m.subject,
                 project: projectName(existing?.opportunityId ?? null),
                 date: m.at,
-                saved: isMessageSaved(engagements.items, company.id, m.id),
+                saved: justSaved.has(m.id) || isMessageSaved(engagements.items, company.id, m.id),
                 note: who?.email ?? m.from,
                 message: m,
               }
             })
             .filter((r) => !q || `${r.subject} ${r.contact}`.toLowerCase().includes(q))}
           empty={`No Outlook messages with ${company.name}’s contacts were found.`}
-          onOpen={(id) => navigate(`/email?open=${encodeURIComponent(id)}`, { state: { from: back } })}
+          onOpen={(id) => {
+            rememberScroll()
+            navigate(`/email?open=${encodeURIComponent(id)}`, { state: { from: back } })
+          }}
           onSave={(row) => row.message && setSaving(row.message)}
         />
       )}
-      <SaveEmailDialog company={company} contacts={contacts} message={saving} onClose={() => setSaving(null)} />
+      <SaveEmailDialog
+        company={company}
+        contacts={contacts}
+        message={saving}
+        onClose={() => setSaving(null)}
+        onSaved={(ids) => setJustSaved((prev) => new Set([...prev, ...ids]))}
+      />
     </div>
   )
 }
@@ -217,7 +272,7 @@ function EmailTable({ rows, empty, onOpen, onSave }: { rows: Row[]; empty: strin
 }
 
 /** Review exactly what becomes shared, then save the thread up to this message (never later replies). */
-function SaveEmailDialog({ company, contacts, message, onClose }: { company: CompanyRecord; contacts: ContactRecord[]; message: MailMessage | null; onClose: () => void }) {
+function SaveEmailDialog({ company, contacts, message, onClose, onSaved }: { company: CompanyRecord; contacts: ContactRecord[]; message: MailMessage | null; onClose: () => void; onSaved: (messageIds: string[]) => void }) {
   const { user } = useAuth()
   const { opportunities, logCompanyActivity } = useData()
   const engagements = useEngagements()
@@ -252,9 +307,11 @@ function SaveEmailDialog({ company, contacts, message, onClose }: { company: Com
         const token = await outlookToken(false)
         if (!token) throw new Error('Outlook is not connected.')
         let list = message.threadId ? await outlookThreadUpTo(token, message.threadId, message.at) : []
-        if (!list.length) {
-          const full = await getOutlookMessage(token, message.id, message.folder)
-          list = full ? [full] : [message]
+        // The chosen message itself is always shared (sent mail can have a received time just after
+        // its sent time, which the thread query would otherwise leave out).
+        if (!list.some((m) => m.id === message.id)) {
+          const full = await getOutlookMessage(token, message.id, message.folder).catch(() => null)
+          list = [...list, full ?? message].sort((a, b) => a.at.localeCompare(b.at))
         }
         const atts: typeof files = []
         for (const m of list.filter((x) => x.hasAttachments)) {
@@ -275,6 +332,14 @@ function SaveEmailDialog({ company, contacts, message, onClose }: { company: Com
   }, [message?.id])
 
   const projectOptions = opportunitiesForCompany(companyId, opportunities).map((o) => ({ id: o.id, label: o.projectName }))
+  const projectMode = emailProjectChoice(projectOptions.map((o) => o.id), projectId).mode
+  // One possible project: use it without asking. None: company-only. Several: the person chooses.
+  useEffect(() => {
+    if (!message) return
+    const existing = savedThreadEngagement(engagements.items, companyId, message.threadId, message.id)?.opportunityId ?? null
+    setProjectId(emailProjectChoice(projectOptions.map((o) => o.id), existing).projectId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [message?.id, companyId, projectOptions.length])
   const save = async () => {
     if (!message || !thread) return
     setBusy(true)
@@ -322,6 +387,7 @@ function SaveEmailDialog({ company, contacts, message, onClose }: { company: Com
         updatedAt: now,
       }
       engagements.upsertMany([record])
+      onSaved(messages.map((m) => m.messageId))
       const name = companies.items.find((c) => c.id === companyId)?.name ?? company.name
       logCompanyActivity({ message: `Saved email “${record.title}” (${messages.length} message${messages.length === 1 ? '' : 's'})`, companyId, companyName: name, targetType: 'engagement', targetId: id, projectId: projectId ?? undefined, type: existing ? 'update' : 'create' })
       onClose()
@@ -349,12 +415,24 @@ function SaveEmailDialog({ company, contacts, message, onClose }: { company: Com
             </select>
           </label>
         )}
-        <div>
-          <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">Linked Project (optional)</span>
-          <div className="mt-1">
-            <SearchSelect value={projectId} options={projectOptions} onChange={setProjectId} placeholder="Optional" emptyText="This company has no linked projects" />
+        {projectMode === 'choose' ? (
+          <div>
+            <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">Linked Project (optional)</span>
+            <div className="mt-1">
+              <SearchSelect value={projectId} options={projectOptions} onChange={setProjectId} placeholder="Optional" emptyText="This company has no linked projects" />
+            </div>
           </div>
-        </div>
+        ) : (
+          <p className="text-xs text-ink-muted" data-testid="save-email-project">
+            {projectMode === 'single' ? (
+              <>
+                Linked Project: <span className="font-semibold text-ink">{projectOptions.find((o) => o.id === projectId)?.label}</span> (the only project for this company)
+              </>
+            ) : (
+              'Saved to the company only (it has no linked projects).'
+            )}
+          </p>
+        )}
         {!thread && !error && <p className="text-ink-muted">Reading the conversation…</p>}
         {thread && (
           <div>

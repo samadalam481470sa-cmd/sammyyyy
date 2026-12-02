@@ -10,12 +10,13 @@ import type { OpportunityEditorHandle } from '@/components/shared/EditorGuardCon
 import { EngagementDrawer } from '@/components/companies/EngagementDrawer'
 import { CompanyEmailsView } from '@/components/companies/CompanyEmailsView'
 import { FollowUpsView } from '@/components/companies/FollowUpsView'
+import { CompanyMeetingsView, companyMeetings } from '@/components/companies/CompanyMeetingsView'
 import { formatDate } from '@/utils/dashboard'
 import type { CompanyRecord, EngagementRecord } from '@/types/companies'
 
 const VIEWS = [
   { id: 'all', label: 'All Engagements' },
-  { id: 'meetings', label: 'Meetings & Notes' },
+  { id: 'meetings', label: 'Meetings' },
   { id: 'emails', label: 'Emails' },
   { id: 'followups', label: 'Follow-Ups' },
 ] as const
@@ -41,21 +42,37 @@ export function CompanyEngagementTab({ company }: { company: CompanyRecord }) {
   const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
   const view: View = (VIEWS.some((v) => v.id === params.get('view')) ? params.get('view') : 'all') as View
   const [openId, setOpenId] = useState<string | null>(() => params.get('engagement'))
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<null | 'engagement' | 'meeting'>(null)
+  const meetingId = params.get('meeting')
   const editor = useRef<OpportunityEditorHandle>(null)
   const rows = useMemo(() => engagements.items.filter((row) => row.companyId === company.id).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)), [engagements.items, company.id])
-  const shown = view === 'meetings' ? rows.filter((row) => row.type !== 'Email') : rows
+  const meetings = useMemo(() => companyMeetings(rows, company.id), [rows, company.id])
   const selected = openId ? (rows.find((row) => row.id === openId) ?? null) : null
   const pendingFollowUps = followUps.items.filter((row) => row.companyId === company.id && row.status === 'Suggested').length
   useEffect(() => {
     if (openId && !engagements.loading && !rows.some((row) => row.id === openId)) setOpenId(null)
   }, [openId, rows, engagements.loading])
 
-  const setView = (next: View) => {
+  // The selected meeting stays in the address, so it survives switching views and Back.
+  const setView = (next: View, extra?: Record<string, string>) => {
     const nextParams = new URLSearchParams(params)
     nextParams.set('view', next)
     nextParams.delete('engagement')
+    for (const [key, value] of Object.entries(extra ?? {})) nextParams.set(key, value)
     setParams(nextParams, { replace: true, state: location.state })
+  }
+  const selectMeeting = (id: string) => setView('meetings', { meeting: id })
+  /** Saved emails open the exact correspondence on the Email page; Back returns here. */
+  const openEmail = (row: EngagementRecord) => navigate(`/email?saved=${encodeURIComponent(row.id)}`, { state: { from: `${location.pathname}${location.search}` } })
+  /** Calls, notes and other entries open the editor; meetings open the Meetings split view. */
+  const openRow = (row: EngagementRecord) => {
+    if (row.type === 'Email' || row.source.kind === 'email') return openEmail(row)
+    if (row.type === 'Meeting') return selectMeeting(row.id)
+    setOpenId(row.id)
+  }
+  const openById = (id: string) => {
+    const row = rows.find((r) => r.id === id)
+    if (row) openRow(row)
   }
   const close = () => (editor.current ? editor.current.requestLeave(() => setOpenId(null)) : setOpenId(null))
   const nameOf = (id: string) => contactsApi.items.find((c) => c.id === id)?.name
@@ -80,38 +97,47 @@ export function CompanyEngagementTab({ company }: { company: CompanyRecord }) {
             </button>
           ))}
         </div>
-        {(view === 'all' || view === 'meetings') && (
-          <button type="button" onClick={() => setCreating(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-900 px-3 text-sm font-semibold text-white hover:bg-navy-800" data-testid="new-engagement">
+        {view === 'all' && (
+          <button type="button" onClick={() => setCreating('engagement')} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-900 px-3 text-sm font-semibold text-white hover:bg-navy-800" data-testid="new-engagement">
             <Plus className="h-4 w-4" /> New Engagement
           </button>
         )}
       </div>
-      <div className="custom-scroll min-h-0 flex-1 overflow-y-auto">
-        {(view === 'all' || view === 'meetings') && (
-          <ol className="divide-y divide-border" data-testid="engagement-timeline">
-            {shown.map((row) => (
-              <TimelineRow key={row.id} row={row} names={row.participantContactIds.map(nameOf).filter(Boolean) as string[]} project={projectOf(row.opportunityId)} onOpen={() => setOpenId(row.id)} />
-            ))}
-            {!shown.length && (
-              <li className="px-6 py-10 text-center text-sm text-ink-muted">
-                {view === 'meetings' ? 'No meetings or notes yet. Log one, or save a Meeting History entry with this company as its Linked Company.' : `No engagement with ${company.name} recorded yet.`}
-              </li>
-            )}
-          </ol>
-        )}
-        {view === 'emails' && <CompanyEmailsView company={company} contacts={contactsApi.items} onOpenSaved={(id) => setOpenId(id)} navigate={navigate} />}
-        {view === 'followups' && <FollowUpsView company={company} onOpenEngagement={(id) => setOpenId(id)} />}
-      </div>
+      {view === 'meetings' ? (
+        <CompanyMeetingsView company={company} rows={meetings} selectedId={meetingId} onSelect={selectMeeting} onNew={() => setCreating('meeting')} onEdit={(id) => setOpenId(id)} projectOf={projectOf} />
+      ) : (
+        <div className="custom-scroll min-h-0 flex-1 overflow-y-auto">
+          {view === 'all' && (
+            <ol className="divide-y divide-border" data-testid="engagement-timeline">
+              {rows.map((row) => (
+                <TimelineRow key={row.id} row={row} active={row.type === 'Meeting' && row.id === meetingId} names={row.participantContactIds.map(nameOf).filter(Boolean) as string[]} project={projectOf(row.opportunityId)} onOpen={() => openRow(row)} />
+              ))}
+              {!rows.length && <li className="px-6 py-10 text-center text-sm text-ink-muted">No engagement with {company.name} recorded yet.</li>}
+            </ol>
+          )}
+          {view === 'emails' && <CompanyEmailsView company={company} contacts={contactsApi.items} onOpenSaved={openById} navigate={navigate} />}
+          {view === 'followups' && <FollowUpsView company={company} onOpenEngagement={openById} />}
+        </div>
+      )}
       <SideDrawer open={Boolean(selected)} onRequestClose={close} label="Engagement" testId="engagement-detail">
         {selected && <EngagementDrawer ref={editor} company={company} engagement={selected} contacts={contactsApi.items} onClose={() => setOpenId(null)} />}
       </SideDrawer>
-      <CenteredModal open={creating} onRequestClose={() => (editor.current ? editor.current.requestLeave(() => setCreating(false)) : setCreating(false))} label="New Engagement" width="max-w-2xl" testId="new-engagement-modal">
+      <CenteredModal open={creating != null} onRequestClose={() => (editor.current ? editor.current.requestLeave(() => setCreating(null)) : setCreating(null))} label={creating === 'meeting' ? 'New Meeting' : 'New Engagement'} width="max-w-2xl" testId="new-engagement-modal">
         {creating && (
           <div className="flex max-h-[85vh] flex-col">
-            <EngagementDrawer ref={editor} company={company} engagement={null} contacts={contactsApi.items} onClose={() => setCreating(false)} onSaved={(row) => {
-              setCreating(false)
-              setOpenId(row.id)
-            }} />
+            <EngagementDrawer
+              ref={editor}
+              company={company}
+              engagement={null}
+              contacts={contactsApi.items}
+              initialType={creating === 'meeting' ? 'Meeting' : undefined}
+              createTitle={creating === 'meeting' ? 'New Meeting' : 'New Engagement'}
+              onClose={() => setCreating(null)}
+              onSaved={(row) => {
+                setCreating(null)
+                openRow(row)
+              }}
+            />
           </div>
         )}
       </CenteredModal>
@@ -119,12 +145,12 @@ export function CompanyEngagementTab({ company }: { company: CompanyRecord }) {
   )
 }
 
-function TimelineRow({ row, names, project, onOpen }: { row: EngagementRecord; names: string[]; project: string | null | undefined; onOpen: () => void }) {
+function TimelineRow({ row, names, project, onOpen, active = false }: { row: EngagementRecord; names: string[]; project: string | null | undefined; onOpen: () => void; active?: boolean }) {
   const people = [...names, ...row.otherParticipants]
   const summary = row.outcomes || row.ai?.summary || row.meetingSummary || row.notes || row.emailMessages?.[row.emailMessages.length - 1]?.bodyText || ''
   return (
     <li>
-      <button type="button" onClick={onOpen} className="flex w-full items-start gap-3 px-5 py-3 text-left hover:bg-accent-soft/30" data-testid={`engagement-row-${row.id}`}>
+      <button type="button" onClick={onOpen} aria-current={active ? 'true' : undefined} className={`flex w-full items-start gap-3 px-5 py-3 text-left ${active ? 'bg-accent-soft/50' : 'hover:bg-accent-soft/30'}`} data-testid={`engagement-row-${row.id}`}>
         <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-navy-900" title={row.type}>
           {engagementIcon(row.type)}
         </span>
