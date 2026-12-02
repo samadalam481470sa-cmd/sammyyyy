@@ -7,6 +7,8 @@ import { formatCurrency, formatDate } from '@/utils/dashboard'
 import { dealIdFromOpportunity } from '@/lib/dealId'
 import { nextSort, type OpportunityRowState, type OpportunitySort, type OpportunitySortKey } from '@/lib/opportunityOrder'
 import type { DealWarning } from '@/lib/attention'
+import { opportunityCompanyName } from '@/lib/companies'
+import { useCompanies } from '@/hooks/useCompanyData'
 
 /** The warning icon from the row's highest attention category (same colors as everywhere else). */
 export function rowWarning(row: OpportunityRowState): DealWarning | null {
@@ -79,6 +81,7 @@ export interface OpportunityTableProps {
 
 /** Opportunity table used by the Opportunities page, Company Profile and Dashboard. */
 export function OpportunityTable({ rows, showDealId = true, showCompany = true, sort = null, onSort, onOpen, selectedId, testId = 'opportunities-table', minWidth = 'min-w-[1070px]', fill }: OpportunityTableProps) {
+  const companies = useCompanies()
   const columns: Column[] = [
     ...(showDealId
       ? [{
@@ -87,9 +90,9 @@ export function OpportunityTable({ rows, showDealId = true, showCompany = true, 
           width: 'w-[120px]',
           className: 'py-2.5 pr-2 pl-5 font-semibold text-navy-900',
           render: (row: OpportunityRowState) => (
-            <span className="flex items-center gap-1.5">
-              <span className="truncate">{dealIdFromOpportunity(row.opp)}</span>
-              <WarningTriangle warning={rowWarning(row)} />
+            <span className="flex min-w-0 items-center gap-1.5 leading-5">
+              <span className="min-w-0 truncate">{dealIdFromOpportunity(row.opp)}</span>
+              <WarningTriangle warning={rowWarning(row)} className="self-center" />
             </span>
           ),
         }]
@@ -98,18 +101,20 @@ export function OpportunityTable({ rows, showDealId = true, showCompany = true, 
       key: 'projectName',
       label: 'Project Name',
       width: showDealId ? 'w-[10%]' : 'w-[13%]',
-      className: `truncate py-2.5 font-medium text-ink ${showDealId ? 'px-2' : 'pr-2 pl-5'}`,
+      // Without a Deal ID column the warning sits beside the name; the cell is a plain flex row (no
+      // truncate on the cell itself) so the icon lines up exactly like the Deal ID cell does.
+      className: showDealId ? 'truncate px-2 py-2.5 font-medium text-ink' : 'overflow-hidden py-2.5 pr-2 pl-5 font-medium text-ink',
       render: (row) =>
         showDealId ? (
           row.opp.projectName
         ) : (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate" title={row.opp.projectName}>{row.opp.projectName}</span>
-            <WarningTriangle warning={rowWarning(row)} />
+          <span className="flex min-w-0 items-center gap-1.5 leading-5">
+            <span className="min-w-0 truncate" title={row.opp.projectName}>{row.opp.projectName}</span>
+            <WarningTriangle warning={rowWarning(row)} className="self-center" />
           </span>
         ),
     },
-    ...(showCompany ? [{ key: 'company' as const, label: 'Company', width: 'w-[9%]', className: 'truncate px-2 py-2.5 text-ink-muted', render: (row: OpportunityRowState) => row.opp.entityName }] : []),
+    ...(showCompany ? [{ key: 'company' as const, label: 'Company', width: 'w-[9%]', className: 'truncate px-2 py-2.5 text-ink-muted', render: (row: OpportunityRowState) => opportunityCompanyName(row.opp, companies.items) }] : []),
     { key: 'status', label: 'Status', width: 'w-[96px]', className: 'px-2 py-2.5', render: (row) => <span className={badgeClass(statusBadge(row.opp.status))}>{row.opp.status}</span> },
     { key: 'stage', label: 'Stage', width: 'w-[176px]', className: 'px-2 py-2.5', render: (row) => <span className={`${badgeClass(stageBadge(row.opp.stage))} whitespace-nowrap`} data-testid="opportunity-stage-pill">{row.opp.stage}</span> },
     { key: 'lead', label: 'Deal Lead', width: 'w-[150px]', className: 'px-2 py-2.5', render: (row) => <LeadCell row={row} /> },

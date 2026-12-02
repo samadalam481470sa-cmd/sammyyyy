@@ -10,7 +10,8 @@ import { ProfileMenu } from '@/components/layout/ProfileMenu'
 interface TopHeaderProps {
   search: string
   onSearchChange: (value: string) => void
-  onNewOpportunity: () => void
+  /** Optional page action. The Dashboard no longer shows one (Dec 2026 follow-up). */
+  onNewOpportunity?: () => void
 }
 
 export function TopHeader({ search, onSearchChange, onNewOpportunity }: TopHeaderProps) {
@@ -94,14 +95,16 @@ export function TopHeader({ search, onSearchChange, onNewOpportunity }: TopHeade
               <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} />
             </div>
 
-            <button
-              type="button"
-              onClick={onNewOpportunity}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 text-sm font-semibold tracking-wide text-white transition-colors hover:bg-navy-800"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2} />
-              New Opportunity
-            </button>
+            {onNewOpportunity && (
+              <button
+                type="button"
+                onClick={onNewOpportunity}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 text-sm font-semibold tracking-wide text-white transition-colors hover:bg-navy-800"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2} />
+                New Opportunity
+              </button>
+            )}
           </div>
         </div>
       </header>

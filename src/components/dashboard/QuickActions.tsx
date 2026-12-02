@@ -1,26 +1,26 @@
-import { ListPlus, Plus, UserCheck, UserPlus } from 'lucide-react'
+import { Building2, ListPlus, Plus, UserPlus } from 'lucide-react'
 
 interface QuickActionsProps {
-  onAction: (action: string) => void
-  /** New Deal Lead for admins; Add Myself as Deal Lead or Edit My Deal Lead Profile for everyone else. */
-  leadLabel: string
+  onAction: (action: QuickActionId) => void
 }
 
+export type QuickActionId = 'new-company' | 'new-opportunity' | 'new-relationship' | 'add-task'
+
+/** Order and wording fixed by the Dec 2026 follow-up brief. */
 const ACTIONS = [
+  { id: 'new-company', label: 'New Company', icon: Building2 },
   { id: 'new-opportunity', label: 'New Opportunity', icon: Plus },
-  { id: 'add-task', label: 'Add Task', icon: ListPlus },
   { id: 'new-relationship', label: 'New Contact', icon: UserPlus },
+  { id: 'add-task', label: 'Add Task', icon: ListPlus },
 ] as const
 
-export function QuickActions({ onAction, leadLabel }: QuickActionsProps) {
+export function QuickActions({ onAction }: QuickActionsProps) {
   return (
     <section className="rounded-xl border border-border bg-surface p-5 shadow-(--shadow-card)">
       <h2 className="font-brand text-lg font-bold text-navy-900">Quick Actions</h2>
-      <p className="mt-0.5 mb-4 text-sm text-ink-muted">
-        Add records and jump into core workflows
-      </p>
+      <p className="mt-0.5 mb-4 text-sm text-ink-muted">Add records and jump into core workflows</p>
       <div className="grid grid-cols-2 gap-2">
-        {[...ACTIONS, { id: 'deal-lead', label: leadLabel, icon: UserCheck }].map(({ id, label, icon: Icon }) => (
+        {ACTIONS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"

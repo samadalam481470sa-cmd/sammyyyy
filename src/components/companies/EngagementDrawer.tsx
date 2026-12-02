@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { Download, FileUp, Paperclip, Sparkles, Trash2 } from 'lucide-react'
+import { Download, FileUp, Loader2, Paperclip, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthContext'
 import { useData } from '@/data/DataContext'
 import type { ContactRecord } from '@/data/mockModules'
@@ -65,21 +65,26 @@ interface Props {
   contacts: ContactRecord[]
   onClose: () => void
   onSaved?: (row: EngagementRecord) => void
+  /** Type of a new engagement (Company › Engagement › Meetings starts on Meeting). */
+  initialType?: string
+  /** Title of the create form. */
+  createTitle?: string
 }
 
 /** One engagement: create, read and edit, with attachments and an AI summary the user reviews first. */
-export const EngagementDrawer = forwardRef<OpportunityEditorHandle, Props>(function EngagementDrawer({ company, engagement, contacts, onClose, onSaved }, ref) {
+export const EngagementDrawer = forwardRef<OpportunityEditorHandle, Props>(function EngagementDrawer({ company, engagement, contacts, onClose, onSaved, initialType, createTitle = 'New Engagement' }, ref) {
   const { user } = useAuth()
   const { opportunities, logCompanyActivity } = useData()
   const engagements = useEngagements()
   const followUps = useFollowUps()
   const guard = useEditorGuard()
   const creating = engagement == null
-  const base = useMemo(() => engagement ?? blankEngagement(company, user?.name ?? 'Newport user'), [engagement, company, user?.name])
+  const base = useMemo(() => engagement ?? { ...blankEngagement(company, user?.name ?? 'Newport user'), ...(initialType ? { type: initialType } : {}) }, [engagement, company, user?.name, initialType])
   const [draft, setDraft] = useState<EngagementRecord>(base)
   const [pending, setPending] = useState<File[]>([])
   const [suggestions, setSuggestions] = useState<Suggested[]>([])
   const [busy, setBusy] = useState<string | null>(null)
+  const [aiFailed, setAiFailed] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [showErrors, setShowErrors] = useState(false)
@@ -198,7 +203,9 @@ export const EngagementDrawer = forwardRef<OpportunityEditorHandle, Props>(funct
   }
 
   const summarize = async () => {
+    if (busy === 'ai') return
     setBusy('ai')
+    setAiFailed(false)
     setError(null)
     try {
       const { text, name } = await readSource()
@@ -211,6 +218,7 @@ export const EngagementDrawer = forwardRef<OpportunityEditorHandle, Props>(funct
       setSuggestions(s.proposedActions.map((row) => ({ action: row.action, due: row.due ?? null, owner: row.owner ?? null })))
       setMessage('Summary ready. Review it, then Save to keep it and its suggested follow-ups.')
     } catch (err) {
+      setAiFailed(true)
       setError(err instanceof Error ? err.message : 'The summary could not be created.')
     } finally {
       setBusy(null)
@@ -233,7 +241,7 @@ export const EngagementDrawer = forwardRef<OpportunityEditorHandle, Props>(funct
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="engagement-drawer">
       {creating ? (
-        <ModalHeader eyebrow="Unsaved draft" title="New Engagement" subtitle={`${company.name} · nothing is saved until you press Save.`} onClose={() => requestLeave(onClose)} closeLabel="Close engagement" />
+        <ModalHeader eyebrow="Unsaved draft" title={createTitle} subtitle={`${company.name} · nothing is saved until you press Save.`} onClose={() => requestLeave(onClose)} closeLabel="Close engagement" />
       ) : (
         <DrawerHeader eyebrow={`${draft.type} · ${formatDate(draft.occurredAt)}`} title={draft.title || draft.type} subtitle={[...people, ...draft.otherParticipants].join(', ') || company.name} onClose={() => requestLeave(onClose)} closeLabel="Close engagement" />
       )}
@@ -291,9 +299,11 @@ export const EngagementDrawer = forwardRef<OpportunityEditorHandle, Props>(funct
             <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-900 px-3 text-sm font-semibold text-white hover:bg-navy-800" data-testid="engagement-upload">
               <FileUp className="h-4 w-4" /> Upload notes or transcript
             </button>
-            <button type="button" onClick={() => void summarize()} disabled={busy === 'ai'} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-navy-900 bg-surface px-3 text-sm font-semibold text-navy-900 hover:bg-canvas disabled:opacity-60" data-testid="engagement-summarize">
-              <Sparkles className="h-4 w-4" /> {busy === 'ai' ? 'Summarizing…' : 'Summarize with AI'}
+            <button type="button" onClick={() => void summarize()} disabled={busy === 'ai'} aria-busy={busy === 'ai'} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-navy-900 bg-surface px-3 text-sm font-semibold text-navy-900 hover:bg-canvas disabled:cursor-wait disabled:border-border disabled:bg-canvas disabled:text-ink-muted" data-testid="engagement-summarize">
+              {busy === 'ai' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : aiFailed ? <RefreshCw className="h-4 w-4" aria-hidden /> : <Sparkles className="h-4 w-4" />}
+              {busy === 'ai' ? 'Summarizing…' : aiFailed ? 'Retry summary' : 'Summarize with AI'}
             </button>
+            {busy === 'ai' && <span className="text-[11px] text-ink-muted" role="status">This can take 30 seconds or more.</span>}
             <span className="text-[11px] text-ink-muted">Word (.docx), PDF, .txt or .vtt · up to 25 MB · kept with this engagement only</span>
           </div>
           <input ref={fileRef} type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => {

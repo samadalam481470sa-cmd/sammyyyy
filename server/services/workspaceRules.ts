@@ -132,3 +132,9 @@ export function companyDependencies(companyId: string, rows: { opportunities: Ro
   }
   return total
 }
+
+/** A company must always have a name, whatever the screen sent (Dec 2026 follow-up). */
+export function companyRecordProblem(collection: string, incoming: Record<string, unknown> | null): string | null {
+  if (collection !== 'companies' || !incoming) return null
+  return String(incoming.name ?? '').trim() ? null : 'Company Name is required.'
+}

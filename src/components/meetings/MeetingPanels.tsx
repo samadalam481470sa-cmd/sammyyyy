@@ -306,7 +306,7 @@ type PanelTab = 'transcript' | 'summary' | 'actions'
  * Transcript | AI Summary | Actions. Summaries come only from the uploaded transcript through
  * the existing Gemini service on the Newport server; nothing is written in their place on failure.
  */
-export function MeetingTranscriptPanel({ ctl, fill = true }: { ctl: MeetingController; fill?: boolean }) {
+export function MeetingTranscriptPanel({ ctl, fill = true, showActions = true }: { ctl: MeetingController; fill?: boolean; /** Off in Company › Engagement › Meetings: suggestions live under Follow-Ups there. */ showActions?: boolean }) {
   const { users } = useData()
   const { current } = ctl
   const [tab, setTab] = useState<PanelTab>(current.summary.status === 'ready' ? 'summary' : 'transcript')
@@ -380,7 +380,7 @@ export function MeetingTranscriptPanel({ ctl, fill = true }: { ctl: MeetingContr
           ['transcript', 'Transcript'],
           ['summary', 'AI Summary'],
           ['actions', `Actions${openCount ? ` (${openCount})` : ''}`],
-        ] as const).map(([id, label]) => (
+        ] as const).filter(([id]) => showActions || id !== 'actions').map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-semibold ${tab === id ? 'border-navy-900 text-navy-900' : 'border-transparent text-ink-muted hover:text-ink'}`} data-testid={`meeting-tab-${id}`}>
             {label}
           </button>
@@ -446,10 +446,14 @@ export function MeetingTranscriptPanel({ ctl, fill = true }: { ctl: MeetingContr
               <SummaryList title="Key decisions" items={summary.decisions} />
               <SummaryList title="Outstanding questions" items={summary.openQuestions} omitEmpty />
               <SummaryList title="Next steps" items={summary.nextSteps} />
-              <section>
-                <h4 className="mb-1 text-[11px] font-semibold tracking-[0.08em] text-navy-900 uppercase">Proposed follow-ups</h4>
-                {actionsList}
-              </section>
+              {showActions ? (
+                <section>
+                  <h4 className="mb-1 text-[11px] font-semibold tracking-[0.08em] text-navy-900 uppercase">Proposed follow-ups</h4>
+                  {actionsList}
+                </section>
+              ) : (
+                <p className="text-xs text-ink-muted">Suggested follow-ups are under Engagement › Follow-Ups once the meeting is saved to Meeting History.</p>
+              )}
             </div>
           ) : (
             <div className="space-y-2 py-4" data-testid="summary-unavailable">
@@ -464,7 +468,7 @@ export function MeetingTranscriptPanel({ ctl, fill = true }: { ctl: MeetingContr
             </div>
           ))}
 
-        {tab === 'actions' && (summary.status === 'ready' ? actionsList : <p className="py-6 text-center text-sm text-ink-muted">Proposed follow-ups appear after a transcript is summarized.</p>)}
+        {showActions && tab === 'actions' && (summary.status === 'ready' ? actionsList : <p className="py-6 text-center text-sm text-ink-muted">Proposed follow-ups appear after a transcript is summarized.</p>)}
       </div>
 
       <input

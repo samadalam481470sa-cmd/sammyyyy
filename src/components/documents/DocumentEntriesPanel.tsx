@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Plus } from 'lucide-react'
 import { useData } from '@/data/DataContext'
-import { SideDrawer } from '@/components/shared/Overlay'
+import { CenteredModal, SideDrawer } from '@/components/shared/Overlay'
 import type { OpportunityEditorHandle } from '@/components/shared/EditorGuardContext'
 import { DocumentEntryDrawer } from '@/components/documents/DocumentEntryDrawer'
 import { documentsForScope, entryHasFile, entryName, LIFECYCLE_FIELDS, type DocumentScope } from '@/lib/documentEntries'
@@ -67,7 +67,9 @@ export function DocumentEntriesPanel({ scope, scopeLabel, folder, projectName, f
                   <tr key={doc.id} onClick={() => (editor.current ? editor.current.requestLeave(() => show(doc.id)) : show(doc.id))} className={`cursor-pointer border-b border-border/70 hover:bg-accent-soft/30 ${open?.id === doc.id ? 'bg-accent-soft/60' : ''}`} data-testid={`document-entry-row-${doc.id}`} data-empty={hasFile ? undefined : 'true'}>
                     <td className="py-2.5 pr-2 pl-5">
                       <span className="flex min-w-0 items-center gap-2">
-                        <FileText className={`h-4 w-4 shrink-0 ${hasFile ? 'text-navy-900' : 'text-ink-subtle'}`} />
+                        <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${hasFile ? 'bg-navy-900 text-white' : 'border border-border bg-canvas text-ink-subtle'}`} data-testid="document-icon" data-filled={hasFile ? 'true' : 'false'}>
+                          <FileText className="h-4 w-4" />
+                        </span>
                         <span className="min-w-0">
                           <span className={`block truncate font-semibold ${hasFile ? 'text-navy-900' : 'text-ink-subtle'}`} title={entryName(doc)}>{entryName(doc)}</span>
                           <span className="block truncate text-xs text-ink-subtle">{hasFile ? doc.fileName || 'Linked file' : 'No file yet'}</span>
@@ -87,9 +89,17 @@ export function DocumentEntriesPanel({ scope, scopeLabel, folder, projectName, f
           <p className="px-5 py-8 text-sm text-ink-muted">No documents yet. Use New Document to add a named entry; you can attach the file now or later.</p>
         )}
       </div>
-      <SideDrawer open={open != null} onRequestClose={close} label="Document" width="max-w-[520px]" testId={`${testId}-drawer`}>
-        {open && <DocumentEntryDrawer key={open.session} ref={editor} scope={scope} scopeLabel={scopeLabel} folder={folder} projectName={projectName} doc={selected} onClose={() => setOpen(null)} onCreated={(doc) => setOpen((prev) => (prev ? { ...prev, id: doc.id } : prev))} />}
+      {/* Existing entries open on the right; a new one is created in a centered modal. */}
+      <SideDrawer open={open != null && open.id != null} onRequestClose={close} label="Document" width="max-w-[520px]" testId={`${testId}-drawer`}>
+        {open?.id && <DocumentEntryDrawer key={open.session} ref={editor} scope={scope} scopeLabel={scopeLabel} folder={folder} projectName={projectName} doc={selected} onClose={() => setOpen(null)} />}
       </SideDrawer>
+      <CenteredModal open={open != null && open.id == null} onRequestClose={close} label="New Document" width="max-w-xl" testId={`${testId}-new-modal`}>
+        {open && open.id == null && (
+          <div className="flex max-h-[85vh] flex-col">
+            <DocumentEntryDrawer key={open.session} ref={editor} variant="modal" scope={scope} scopeLabel={scopeLabel} folder={folder} projectName={projectName} doc={null} onClose={() => setOpen(null)} onCreated={() => setOpen(null)} />
+          </div>
+        )}
+      </CenteredModal>
     </section>
   )
 }

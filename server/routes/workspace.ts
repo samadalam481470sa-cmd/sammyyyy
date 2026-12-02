@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { db, createSessionToken, hashToken } from '../db/index.ts'
 import { aiRateLimit, authRateLimit, fileWriteLimit, lockoutGuard, recordAuthFailure, clearAuthFailures, requireAuth, workspaceWriteLimit, writeAudit } from '../middleware/security.ts'
 import { STRIKES, addStrikes, logDefenseEvent, uploadProblem } from '../middleware/defense.ts'
-import { changedFields, companyDependencies, companyLinkProblem, deadLeadReferences, leadDependencies, protectLeadIdentity } from '../services/workspaceRules.ts'
+import { changedFields, companyDependencies, companyLinkProblem, companyRecordProblem, deadLeadReferences, leadDependencies, protectLeadIdentity } from '../services/workspaceRules.ts'
 import { accessPolicy, isAllowed, verifyMicrosoftIdToken } from '../services/microsoftToken.ts'
 import { SummaryUnavailable, meetingSummaryProvider, summarizeTranscript } from '../services/meetingSummary.ts'
 import { geminiModel, geminiReachability, geminiSelfTest } from '../services/gemini.ts'
@@ -191,7 +191,7 @@ workspaceRouter.post('/changes', requireAuth, workspaceWriteLimit, (req, res) =>
       let incoming = change.data
       if (incoming && change.collection === 'dealLeads') incoming = protectLeadIdentity(incoming, existingLive, subject)
       // Company ↔ project links must stay consistent, whatever the screen sent.
-      const linkProblem = parsed.data.batchId ? null : companyLinkProblem(change.collection, incoming, existingLive, readLive)
+      const linkProblem = companyRecordProblem(change.collection, incoming) ?? (parsed.data.batchId ? null : companyLinkProblem(change.collection, incoming, existingLive, readLive))
       if (linkProblem) {
         blocked.push({ collection: change.collection, id: change.id, reason: linkProblem })
         conflictOn(row, change.collection, change.id)

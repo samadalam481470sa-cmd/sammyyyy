@@ -35,6 +35,9 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ensureMsal } from '@/auth/msal'
 import { useAuth } from '@/auth/AuthContext'
 import { EmailCalendar } from '@/components/email/EmailCalendar'
+import { SavedCorrespondence } from '@/components/email/SavedCorrespondence'
+import { useEngagements } from '@/hooks/useCompanyData'
+import type { EngagementRecord } from '@/types/companies'
 import { disableSenderPhotos, enableSenderPhotos, senderPhotosEnabled, useSenderPhoto } from '@/lib/senderPhotos'
 import { AddToCalendarDialog } from '@/components/email/AddToCalendarDialog'
 import { MailBody } from '@/components/email/MailBody'
@@ -549,6 +552,45 @@ export function EmailPage() {
     clear()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openParam, messages])
+
+  // A saved company email (?saved=<engagement id>): open the exact newest saved message from this
+  // mailbox; when it is not in this mailbox (someone else saved it), show the shared copy.
+  const savedParam = params.get('saved')
+  const engagementsApi = useEngagements()
+  const [savedThread, setSavedThread] = useState<EngagementRecord | null>(null)
+  const handledSaved = useRef<string | null>(null)
+  useEffect(() => {
+    if (!savedParam || handledSaved.current === savedParam) return
+    const row = engagementsApi.items.find((item) => item.id === savedParam)
+    if (!row) return
+    handledSaved.current = savedParam
+    const next = new URLSearchParams(params)
+    next.delete('saved')
+    setParams(next, { replace: true, state: location.state })
+    const ids = [...(row.emailMessages ?? [])].sort((a, b) => b.sentAt.localeCompare(a.sentAt)).map((m) => m.messageId)
+    const local = ids.map((id) => messages.find((m) => m.id === id)).find(Boolean)
+    if (local) {
+      setView('mail')
+      setFolder(local.folder)
+      setSearchResult(null)
+      openMessage(local)
+      return
+    }
+    void (async () => {
+      const token = await outlookToken(false).catch(() => null)
+      for (const id of token ? ids : []) {
+        const found = await getOutlookMessage(token!, id, 'archive').catch(() => null)
+        if (found) {
+          setView('mail')
+          setSearchResult({ query: 'Saved company email', messages: [found], searched: ['outlook'], failed: [] })
+          openMessage(found)
+          return
+        }
+      }
+      setSavedThread(row)
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedParam, engagementsApi.items])
 
   const openMessage = (message: MailMessage) => {
     setComposing(null)
@@ -1693,6 +1735,7 @@ export function EmailPage() {
           }}
         />
       )}
+      {savedThread && <SavedCorrespondence row={savedThread} onClose={() => setSavedThread(null)} />}
       {calendarDraft && (
         <AddToCalendarDialog
           draft={calendarDraft}

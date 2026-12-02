@@ -188,3 +188,9 @@ export function planCompanyBackfill(
   }
   return { newCompanies, opportunityLinks, contactCompanies }
 }
+
+/** Name shown in Company columns: the deal's target company, else the older free-text name. */
+export function opportunityCompanyName(opp: Pick<Opportunity, 'companyLinks' | 'entityName'>, companies: readonly Pick<CompanyRecord, 'id' | 'name'>[]): string {
+  const id = targetCompanyId(opp) ?? companyLinks(opp)[0]?.companyId ?? null
+  return (id && companies.find((company) => company.id === id)?.name) || opp.entityName || ''
+}

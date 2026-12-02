@@ -22,3 +22,13 @@ describe('company task sections', () => {
     expect(out.next?.id).toBe('soon')
   })
 })
+
+import { taskStateLabel } from '@/components/tasks/TaskSections'
+
+describe('task state label (same on company and opportunity profiles)', () => {
+  it('Done stays Done after it moves to history; unfinished archived work says Archived', () => {
+    expect(taskStateLabel({ status: 'Done', archivedAt: '2026-11-01', completedAt: '2026-11-01' })).toBe('Done')
+    expect(taskStateLabel({ status: 'Open', archivedAt: '2026-11-01', completedAt: null })).toBe('Archived')
+    expect(taskStateLabel({ status: 'In Progress', archivedAt: null, completedAt: null })).toBe('In Progress')
+  })
+})

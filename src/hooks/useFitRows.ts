@@ -25,16 +25,31 @@ export function useFitRows(
   useEffect(() => {
     const el = ref.current
     if (!el) return
+    // When the rendered rows still overflow (rows taller than estimated, e.g. a two-line due date),
+    // cap the count one lower until the area is resized. This removes the half-row inner scroll.
+    let cap = Number.POSITIVE_INFINITY
+    let lastHeight = 0
+    let current = fallback
     const measure = () => {
-      const height = el.clientHeight
-      if (!height) return
+      const style = window.getComputedStyle(el)
+      const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
+      const height = el.clientHeight - padding
+      if (height <= 0) return
+      if (Math.abs(height - lastHeight) > 1) {
+        cap = Number.POSITIVE_INFINITY
+        lastHeight = height
+      }
       // Prefer the real rendered sizes; fall back to the given estimates before rows exist.
       // First row that is actually shown (phone cards and desktop table rows share the selector).
       const measured = stretchedRows ? 0 : [...el.querySelectorAll(rowSelector)].map((n) => n.getBoundingClientRect().height).find((h) => h > 0)
       const row = (measured || rowHeight) + gap
       const head = el.querySelector('thead')?.getBoundingClientRect().height ?? headerHeight
-      const fit = Math.floor((height - head + gap - 1) / row)
-      setRows(Math.max(min, Math.min(max, fit)))
+      let fit = Math.floor((height - head + gap - 1) / row)
+      const overflowing = el.scrollHeight - el.clientHeight > 1 && el.querySelectorAll(rowSelector).length >= current
+      if (overflowing && current > min) cap = Math.min(cap, current - 1)
+      fit = Math.min(fit, cap)
+      current = Math.max(min, Math.min(max, fit))
+      setRows(current)
     }
     measure()
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
@@ -55,7 +70,7 @@ export function useFitRows(
       cancelAnimationFrame(frame)
       window.removeEventListener('resize', measure)
     }
-  }, [ref, rowHeight, headerHeight, min, max, rowSelector, gap, stretchedRows])
+  }, [ref, rowHeight, headerHeight, min, max, rowSelector, gap, stretchedRows, fallback])
   return rows
 }
 

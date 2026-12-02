@@ -1,3 +1,22 @@
+# Follow-up sprint (Dec 2026): demo data, engagement navigation, UI fixes
+
+Branch `sprint/dec-2026-followup` (from merged PR #13). Status per priority:
+
+| # | Item | Status |
+|---|------|--------|
+| P1 | Demo-only reset (Settings › Demo Data): Company A–T, 49 deals, contacts, tasks; preview + typed confirm; idempotent | DONE (code). NOT APPLIED: the user runs it from Settings after reviewing the preview |
+| P2 | Dashboard quick actions/header button/icon alignment; Relationships filter; Save Company gating; fit rows; company attention badge | DONE |
+| P3 | Company Profile Needs Attention pill (same rules as card badge, `lib/companyAttention.ts`) | DONE |
+| P4 | Engagement views (All/Meetings/Emails/Follow-Ups), click routing, Meetings split view, Opportunity Meetings split view | DONE |
+| P5 | Email Saved state, Saved rows open Email page (`/email?saved=`), Back-to-company hydration (in-memory cache + scroll), project preselect | DONE |
+| P6 | Tasks consistency between Company and Opportunity profiles (shared `TaskSections`) | DONE |
+| P7 | New Document centered modal, icon tiles, Summarizing spinner + retry | DONE |
+| P8 | QA, PR, handoff | DONE: tsc clean, 382 tests pass, build OK; PR opened, not merged or deployed. Demo reset NOT applied |
+
+Demo scope rules live in `src/lib/demoReset.ts` (header comment). Records without a demo id or demo company are never changed.
+
+---
+
 # CRM sprint — December 2026 (company-first relationships)
 
 Brief: `Newport_CRM_Claude_Code_Master_Development_Prompt_Dec2026.txt` (owner's prompt, not in repo).
