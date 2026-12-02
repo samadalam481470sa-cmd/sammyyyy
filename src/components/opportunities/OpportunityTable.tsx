@@ -90,9 +90,9 @@ export function OpportunityTable({ rows, showDealId = true, showCompany = true, 
           width: 'w-[120px]',
           className: 'py-2.5 pr-2 pl-5 font-semibold text-navy-900',
           render: (row: OpportunityRowState) => (
-            <span className="flex items-center gap-1.5">
-              <span className="truncate">{dealIdFromOpportunity(row.opp)}</span>
-              <WarningTriangle warning={rowWarning(row)} />
+            <span className="flex min-w-0 items-center gap-1.5 leading-5">
+              <span className="min-w-0 truncate">{dealIdFromOpportunity(row.opp)}</span>
+              <WarningTriangle warning={rowWarning(row)} className="self-center" />
             </span>
           ),
         }]
@@ -101,14 +101,16 @@ export function OpportunityTable({ rows, showDealId = true, showCompany = true, 
       key: 'projectName',
       label: 'Project Name',
       width: showDealId ? 'w-[10%]' : 'w-[13%]',
-      className: `truncate py-2.5 font-medium text-ink ${showDealId ? 'px-2' : 'pr-2 pl-5'}`,
+      // Without a Deal ID column the warning sits beside the name; the cell is a plain flex row (no
+      // truncate on the cell itself) so the icon lines up exactly like the Deal ID cell does.
+      className: showDealId ? 'truncate px-2 py-2.5 font-medium text-ink' : 'overflow-hidden py-2.5 pr-2 pl-5 font-medium text-ink',
       render: (row) =>
         showDealId ? (
           row.opp.projectName
         ) : (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate" title={row.opp.projectName}>{row.opp.projectName}</span>
-            <WarningTriangle warning={rowWarning(row)} />
+          <span className="flex min-w-0 items-center gap-1.5 leading-5">
+            <span className="min-w-0 truncate" title={row.opp.projectName}>{row.opp.projectName}</span>
+            <WarningTriangle warning={rowWarning(row)} className="self-center" />
           </span>
         ),
     },

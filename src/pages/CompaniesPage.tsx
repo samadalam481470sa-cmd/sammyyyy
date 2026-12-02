@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Building2, Briefcase, CalendarClock, Plus, Users } from 'lucide-react'
+import { Building2, Briefcase, CalendarClock, Plus, Users, X } from 'lucide-react'
 import { paginate } from '@/lib/paginate'
 import { useFitRows, useGridColumns } from '@/hooks/useFitRows'
 import { Pagination } from '@/components/shared/Pagination'
@@ -9,8 +9,15 @@ import { useData } from '@/data/DataContext'
 import { mockContacts, type ContactRecord } from '@/data/mockModules'
 import { useCompanies, useEngagements } from '@/hooks/useCompanyData'
 import { opportunitiesForCompany } from '@/lib/companies'
+import { companyAttention } from '@/lib/companyAttention'
+import { useDealLeads } from '@/hooks/useDealLeads'
+import { dealIdFromOpportunity } from '@/lib/dealId'
+import { SearchSelect } from '@/components/shared/SearchSelect'
+import { FilterChips, type ActiveFilterChip } from '@/components/shared/FilterChips'
+import { CompanyAttentionBadge } from '@/components/companies/CompanyAttentionBadge'
+import { ORGANIZATION_TYPES, RELATIONSHIP_CLASSIFICATIONS, RELATIONSHIP_STATUSES } from '@/types/companies'
 import { formatDate } from '@/utils/dashboard'
-import { ContentCard, PageShell, PageTitleBar, PageToolbar, PrimaryButton, RecordCount, SearchBox } from '@/components/shared/PageChrome'
+import { ContentCard, FieldLabel, FilterPopover, PageShell, PageTitleBar, PageToolbar, PrimaryButton, RecordCount, SearchBox } from '@/components/shared/PageChrome'
 import { useSessionState } from '@/hooks/useSessionState'
 import { NewCompanyDrawer } from '@/components/companies/NewCompanyDrawer'
 import { companyStatusChip } from '@/components/companies/companyStyles'
@@ -23,8 +30,15 @@ export function CompaniesPage() {
   const companies = useCompanies()
   const engagements = useEngagements()
   const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
-  const { opportunities } = useData()
+  const { opportunities, tasks } = useData()
+  const { leads } = useDealLeads()
   const [search, setSearch] = useSessionState(`${KEY}:search`, '')
+  const [contactFilter, setContactFilter] = useSessionState(`${KEY}:contact`, '')
+  const [projectFilter, setProjectFilter] = useSessionState(`${KEY}:project`, '')
+  const [statusFilter, setStatusFilter] = useSessionState(`${KEY}:status`, '')
+  const [ownerFilter, setOwnerFilter] = useSessionState(`${KEY}:owner`, '')
+  const [typeFilter, setTypeFilter] = useSessionState(`${KEY}:type`, '')
+  const [classFilter, setClassFilter] = useSessionState(`${KEY}:class`, '')
   const [pageState, setPageState] = useSessionState(`${KEY}:page`, { key: '', page: 1 })
   const [creating, setCreating] = useState(false)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -40,8 +54,15 @@ export function CompaniesPage() {
       if (!prev || item.occurredAt > prev) lastByCompany.set(item.companyId, item.occurredAt)
     }
     const q = search.trim().toLowerCase()
+    const contact = contactFilter ? contactsApi.items.find((c) => c.id === contactFilter) : null
     return [...companies.items]
       .filter((company) => {
+        if (contact && contact.companyId !== company.id) return false
+        if (projectFilter && !opportunities.find((o) => o.id === projectFilter)?.companyLinks?.some((link) => link.companyId === company.id)) return false
+        if (statusFilter && company.status !== statusFilter) return false
+        if (ownerFilter && company.primaryOwnerId !== ownerFilter && !company.additionalOwnerIds?.includes(ownerFilter)) return false
+        if (typeFilter && company.organizationType !== typeFilter) return false
+        if (classFilter && company.classification !== classFilter) return false
         if (!q) return true
         return [company.name, company.organizationType, company.classification, company.status, company.email, company.website, company.address, company.introducedBy]
           .join(' ')
@@ -54,10 +75,41 @@ export function CompaniesPage() {
         deals: opportunitiesForCompany(company.id, opportunities).length,
         people: contactsApi.items.filter((contact) => contact.companyId === company.id).length,
         lastEngagement: lastByCompany.get(company.id) ?? null,
+        attention: companyAttention(company.id, opportunities, tasks),
       }))
-  }, [companies.items, engagements.items, contactsApi.items, opportunities, search])
+  }, [companies.items, engagements.items, contactsApi.items, opportunities, tasks, search, contactFilter, projectFilter, statusFilter, ownerFilter, typeFilter, classFilter])
 
-  const filterKey = search
+  const filterKey = JSON.stringify([search, contactFilter, projectFilter, statusFilter, ownerFilter, typeFilter, classFilter])
+  const optionsOf = (list: readonly string[], key: 'organizationType' | 'classification' | 'status') => [...new Set([...list, ...companies.items.map((c) => c[key]).filter(Boolean)])].map((v) => ({ id: v, label: v }))
+  const contactOptions = useMemo(
+    () =>
+      contactsApi.items
+        .filter((c) => !c.deletedAt && c.companyId)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((c) => ({ id: c.id, label: c.name, detail: companies.items.find((co) => co.id === c.companyId)?.name ?? '' })),
+    [contactsApi.items, companies.items],
+  )
+  const projectOptions = useMemo(
+    () => [...opportunities].sort((a, b) => (a.projectNumber ?? 0) - (b.projectNumber ?? 0)).map((o) => ({ id: o.id, label: o.projectName, detail: dealIdFromOpportunity(o) })),
+    [opportunities],
+  )
+  const ownerOptions = leads.map((lead) => ({ id: lead.id, label: lead.name, detail: lead.status === 'Active' ? undefined : lead.status }))
+  const chips: ActiveFilterChip[] = [
+    ...(contactFilter ? [{ key: 'contact', label: `Contact: ${contactOptions.find((c) => c.id === contactFilter)?.label ?? 'Unknown'}`, onRemove: () => setContactFilter('') }] : []),
+    ...(projectFilter ? [{ key: 'project', label: `Project: ${opportunities.find((o) => o.id === projectFilter)?.projectName ?? 'Unknown'}`, onRemove: () => setProjectFilter('') }] : []),
+    ...(statusFilter ? [{ key: 'status', label: `Status: ${statusFilter}`, onRemove: () => setStatusFilter('') }] : []),
+    ...(ownerFilter ? [{ key: 'owner', label: `Owner: ${leads.find((l) => l.id === ownerFilter)?.name ?? 'Unknown'}`, onRemove: () => setOwnerFilter('') }] : []),
+    ...(typeFilter ? [{ key: 'type', label: `Type: ${typeFilter}`, onRemove: () => setTypeFilter('') }] : []),
+    ...(classFilter ? [{ key: 'class', label: classFilter, onRemove: () => setClassFilter('') }] : []),
+  ]
+  const clearAll = () => {
+    setContactFilter('')
+    setProjectFilter('')
+    setStatusFilter('')
+    setOwnerFilter('')
+    setTypeFilter('')
+    setClassFilter('')
+  }
   const page = pageState.key === filterKey ? pageState.page : 1
   const view = paginate(cards, page, pageSize)
 
@@ -69,17 +121,57 @@ export function CompaniesPage() {
           New Company
         </PrimaryButton>
       </PageTitleBar>
-      <PageToolbar right={<RecordCount count={cards.length} noun={['company', 'companies']} />} />
+      <PageToolbar
+        right={
+          <>
+            <RecordCount count={cards.length} noun={['company', 'companies']} />
+            <FilterChips chips={chips} onClearAll={clearAll} />
+            <FilterPopover active={chips.length > 0} testId="company-filter">
+              <div>
+                <FieldLabel>Contact</FieldLabel>
+                <SearchSelect value={contactFilter || null} options={contactOptions} onChange={(v) => setContactFilter(v ?? '')} placeholder="Any contact" emptyText="No matching contact" />
+              </div>
+              <div>
+                <FieldLabel>Project / Linked Opportunity</FieldLabel>
+                <SearchSelect value={projectFilter || null} options={projectOptions} onChange={(v) => setProjectFilter(v ?? '')} placeholder="Any project" emptyText="No matching project" />
+              </div>
+              <div>
+                <FieldLabel>Relationship Status</FieldLabel>
+                <SearchSelect value={statusFilter || null} options={optionsOf(RELATIONSHIP_STATUSES, 'status')} onChange={(v) => setStatusFilter(v ?? '')} placeholder="All statuses" />
+              </div>
+              <div>
+                <FieldLabel>Relationship Owner</FieldLabel>
+                <SearchSelect value={ownerFilter || null} options={ownerOptions} onChange={(v) => setOwnerFilter(v ?? '')} placeholder="Any owner" emptyText="No matching owner" />
+              </div>
+              <div>
+                <FieldLabel>Organization Type</FieldLabel>
+                <SearchSelect value={typeFilter || null} options={optionsOf(ORGANIZATION_TYPES, 'organizationType')} onChange={(v) => setTypeFilter(v ?? '')} placeholder="All types" />
+              </div>
+              <div>
+                <FieldLabel>Relationship Classification</FieldLabel>
+                <SearchSelect value={classFilter || null} options={optionsOf(RELATIONSHIP_CLASSIFICATIONS, 'classification')} onChange={(v) => setClassFilter(v ?? '')} placeholder="All classifications" />
+              </div>
+              <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted hover:text-ink" onClick={clearAll}>
+                <X className="h-3.5 w-3.5" /> Clear Filters
+              </button>
+            </FilterPopover>
+          </>
+        }
+      />
       <ContentCard plain>
         <div ref={gridRef} className="custom-scroll grid min-h-0 flex-1 auto-rows-max grid-cols-1 gap-3 overflow-y-auto p-1 sm:grid-cols-2 xl:grid-cols-3" data-testid="company-cards">
-          {view.rows.map(({ company, deals, people, lastEngagement }) => (
-            <button
+          {view.rows.map(({ company, deals, people, lastEngagement, attention }) => (
+            <div
               key={company.id}
-              type="button"
+              role="link"
+              tabIndex={0}
               data-card-row
               data-testid={`company-card-${company.id}`}
               onClick={() => navigate(`/companies/${company.id}`, { state: { from: '/companies' } })}
-              className="flex min-h-[172px] flex-col rounded-xl border border-border bg-surface p-4 text-left shadow-(--shadow-card) transition hover:border-accent-muted hover:shadow-md"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') navigate(`/companies/${company.id}`, { state: { from: '/companies' } })
+              }}
+              className="flex min-h-[172px] cursor-pointer flex-col rounded-xl border border-border bg-surface p-4 text-left shadow-(--shadow-card) transition hover:border-accent-muted hover:shadow-md"
             >
               <span className="flex items-start gap-3">
                 <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-navy-900 text-white">
@@ -89,6 +181,7 @@ export function CompaniesPage() {
                   <span className="block truncate font-brand text-lg leading-tight font-bold text-navy-900" title={company.name}>{company.name}</span>
                   <span className="block truncate text-xs text-ink-muted">{company.organizationType || '—'}</span>
                 </span>
+                <CompanyAttentionBadge attention={attention} testId={`company-card-attention-${company.id}`} />
               </span>
               <span className="mt-3 flex flex-wrap gap-1.5">
                 <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${companyStatusChip(company.status)}`}>{company.status}</span>
@@ -105,11 +198,11 @@ export function CompaniesPage() {
                   <CalendarClock className="h-3.5 w-3.5 shrink-0" /> {lastEngagement ? formatDate(lastEngagement) : '—'}
                 </span>
               </span>
-            </button>
+            </div>
           ))}
           {cards.length === 0 && (
             <p className="col-span-full px-2 py-8 text-sm text-ink-muted">
-              {search ? 'No companies match.' : 'No companies yet. Add one, or create them from existing deals under Settings › Company links.'}
+              {search || chips.length ? 'No companies match.' : 'No companies yet. Add one, or create them from existing deals under Settings › Company links.'}
             </p>
           )}
         </div>

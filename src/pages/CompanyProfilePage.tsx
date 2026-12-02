@@ -9,6 +9,8 @@ import { useDealLeads } from '@/hooks/useDealLeads'
 import { companyMetrics, contactsForCompany, opportunityHasCompany } from '@/lib/companies'
 import { formatCurrency, formatDate } from '@/utils/dashboard'
 import type { OpportunityEditorHandle } from '@/components/shared/EditorGuardContext'
+import { CompanyAttentionBadge } from '@/components/companies/CompanyAttentionBadge'
+import { companyAttention } from '@/lib/companyAttention'
 import { companyStatusChip } from '@/components/companies/companyStyles'
 import { CompanyOverviewTab } from '@/components/companies/CompanyOverviewTab'
 import { CompanyOpportunitiesTab } from '@/components/companies/CompanyOpportunitiesTab'
@@ -85,6 +87,7 @@ export function CompanyProfilePage() {
     )
   }
 
+  const attention = companyAttention(company.id, opportunities, tasks)
   const owner = leads.find((lead) => lead.id === company.primaryOwnerId)?.name
   const extraOwners = company.additionalOwnerIds.map((id) => leads.find((lead) => lead.id === id)?.name).filter(Boolean) as string[]
   const summary: [string, string][] = [
@@ -103,8 +106,15 @@ export function CompanyProfilePage() {
         <button type="button" onClick={goBack} className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-ink" data-testid="company-back">
           <ArrowLeft className="h-3.5 w-3.5" /> Back
         </button>
-        <p className="text-[11px] font-semibold tracking-[0.12em] text-accent uppercase">Company</p>
-        <h1 className="truncate font-brand text-2xl leading-tight font-bold text-navy-900" title={company.name}>{company.name}</h1>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold tracking-[0.12em] text-accent uppercase">Company</p>
+            <h1 className="truncate font-brand text-2xl leading-tight font-bold text-navy-900" title={company.name}>{company.name}</h1>
+          </div>
+          <div className="pt-4">
+            <CompanyAttentionBadge attention={attention} heading testId="company-profile-attention" />
+          </div>
+        </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${companyStatusChip(company.status)}`}>{company.status}</span>
           <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-navy-900">{company.classification}</span>

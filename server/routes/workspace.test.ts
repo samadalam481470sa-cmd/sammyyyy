@@ -304,6 +304,12 @@ describe('company links', () => {
     expect(contact.blocked[0].reason).toMatch(/own company/)
   })
 
+  it('refuses a company with a blank name, even inside an import batch', async () => {
+    const res = await send(userA, [{ collection: 'companies', id: 'co-blank', data: { name: '   ', status: 'Active' }, baseRev: 0 }])
+    expect(res.applied).toHaveLength(0)
+    expect(res.blocked[0].reason).toMatch(/Company Name is required/)
+  })
+
   it('a company still in use cannot be deleted; an unused one can', async () => {
     const used = await send(userA, [{ collection: 'companies', id: 'co-a', data: null, baseRev: 1 }])
     expect(used.applied).toHaveLength(0)

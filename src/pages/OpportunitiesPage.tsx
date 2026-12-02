@@ -49,7 +49,7 @@ export function OpportunitiesPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const editorRef = useRef<OpportunityEditorHandle>(null)
   const tableRef = useRef<HTMLDivElement>(null)
-  const pageSize = useFitRows(tableRef, { rowHeight: 44, min: 4, stretchedRows: true })
+  const pageSize = useFitRows(tableRef, { rowHeight: 50, min: 4, stretchedRows: true })
   const { leads } = useDealLeads()
 
   useEffect(() => {
