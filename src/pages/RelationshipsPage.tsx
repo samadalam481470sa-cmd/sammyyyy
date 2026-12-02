@@ -3,9 +3,8 @@ import { Mail, Phone, Plus, X } from 'lucide-react'
 import { paginate } from '@/lib/paginate'
 import { useFitRows, useGridColumns } from '@/hooks/useFitRows'
 import { Pagination } from '@/components/shared/Pagination'
-import { useResource } from '@/hooks/useResource'
 import { useData } from '@/data/DataContext'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
+import { type ContactRecord } from '@/data/mockModules'
 import type { OpportunityEditorHandle } from '@/components/shared/EditorGuardContext'
 import { contactProjectIds, RelationshipEditor, RELATIONSHIP_STATUS_CHIP } from '@/components/relationships/RelationshipEditor'
 import { NewRelationshipDrawer } from '@/components/relationships/NewRelationshipDrawer'
@@ -17,13 +16,14 @@ import { useCompanies, useEngagements } from '@/hooks/useCompanyData'
 import { derivedLastContactDate, lastContactDisplay, opportunityHasCompany } from '@/lib/companies'
 import { formatDate } from '@/utils/dashboard'
 import { useRestorableSelection, useSessionState } from '@/hooks/useSessionState'
+import { useContacts } from '@/hooks/useContacts'
 
 const KEY = 'relationships'
 /** Status filter. Deleted contacts appear only under Deleted, where they can be restored. */
 const STATUS_OPTIONS = ['Active', 'Inactive', 'Do Not Contact', 'Deleted'] as const
 
 export function RelationshipsPage() {
-  const api = useResource<ContactRecord>('contacts', mockContacts)
+  const api = useContacts()
   const { opportunities } = useData()
   const [selectedId, setSelectedId] = useRestorableSelection(KEY)
   const [creating, setCreating] = useState(false)

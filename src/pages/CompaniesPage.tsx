@@ -4,23 +4,22 @@ import { Building2, Briefcase, CalendarClock, Plus, Users, X } from 'lucide-reac
 import { paginate } from '@/lib/paginate'
 import { useFitRows, useGridColumns } from '@/hooks/useFitRows'
 import { Pagination } from '@/components/shared/Pagination'
-import { useResource } from '@/hooks/useResource'
 import { useData } from '@/data/DataContext'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
 import { useCompanies, useEngagements } from '@/hooks/useCompanyData'
-import { opportunitiesForCompany } from '@/lib/companies'
-import { companyAttention } from '@/lib/companyAttention'
+import { companyMetrics, opportunitiesForCompany } from '@/lib/companies'
+import { compareCompaniesByAttention, companyAttention, visibleCompanyAttention } from '@/lib/companyAttention'
 import { useDealLeads } from '@/hooks/useDealLeads'
 import { dealIdFromOpportunity } from '@/lib/dealId'
 import { SearchSelect } from '@/components/shared/SearchSelect'
 import { FilterChips, type ActiveFilterChip } from '@/components/shared/FilterChips'
 import { CompanyAttentionBadge } from '@/components/companies/CompanyAttentionBadge'
 import { ORGANIZATION_TYPES, RELATIONSHIP_CLASSIFICATIONS, RELATIONSHIP_STATUSES } from '@/types/companies'
-import { formatDate } from '@/utils/dashboard'
+import { formatCurrency, formatDate } from '@/utils/dashboard'
 import { ContentCard, FieldLabel, FilterPopover, PageShell, PageTitleBar, PageToolbar, PrimaryButton, RecordCount, SearchBox } from '@/components/shared/PageChrome'
 import { useSessionState } from '@/hooks/useSessionState'
 import { NewCompanyDrawer } from '@/components/companies/NewCompanyDrawer'
 import { companyStatusChip } from '@/components/companies/companyStyles'
+import { useContacts } from '@/hooks/useContacts'
 
 const KEY = 'companies'
 
@@ -29,7 +28,7 @@ export function CompaniesPage() {
   const navigate = useNavigate()
   const companies = useCompanies()
   const engagements = useEngagements()
-  const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
+  const contactsApi = useContacts()
   const { opportunities, tasks } = useData()
   const { leads } = useDealLeads()
   const [search, setSearch] = useSessionState(`${KEY}:search`, '')
@@ -44,7 +43,9 @@ export function CompaniesPage() {
   const gridRef = useRef<HTMLDivElement>(null)
   const columns = useGridColumns(gridRef, 3)
   const rowsThatFit = useFitRows(gridRef, { rowHeight: 184, headerHeight: 0, gap: 12, min: 1, max: 8, fallback: 3, rowSelector: '[data-card-row]' })
-  const pageSize = Math.max(columns, rowsThatFit * columns)
+  // Desktop (3 columns): always 3 × 3 cards per page, rows stretched to fill the space above the pager.
+  const desktopGrid = columns >= 3
+  const pageSize = desktopGrid ? 9 : Math.max(columns, rowsThatFit * columns)
 
   const cards = useMemo(() => {
     const lastByCompany = new Map<string, string>()
@@ -73,10 +74,14 @@ export function CompaniesPage() {
       .map((company) => ({
         company,
         deals: opportunitiesForCompany(company.id, opportunities).length,
-        people: contactsApi.items.filter((contact) => contact.companyId === company.id).length,
+        people: contactsApi.items.filter((contact) => contact.companyId === company.id && !contact.deletedAt).length,
         lastEngagement: lastByCompany.get(company.id) ?? null,
-        attention: companyAttention(company.id, opportunities, tasks),
+        // Same totals as the Company Profile (each linked deal once). Display only: never added to Reports.
+        metrics: companyMetrics(company.id, opportunities),
+        attention: visibleCompanyAttention(company, companyAttention(company.id, opportunities, tasks)),
       }))
+      // Search and filters first, then attention order, then pages (urgent matches stay on page 1).
+      .sort(compareCompaniesByAttention)
   }, [companies.items, engagements.items, contactsApi.items, opportunities, tasks, search, contactFilter, projectFilter, statusFilter, ownerFilter, typeFilter, classFilter])
 
   const filterKey = JSON.stringify([search, contactFilter, projectFilter, statusFilter, ownerFilter, typeFilter, classFilter])
@@ -159,8 +164,13 @@ export function CompaniesPage() {
         }
       />
       <ContentCard plain>
-        <div ref={gridRef} className="custom-scroll grid min-h-0 flex-1 auto-rows-max grid-cols-1 gap-3 overflow-y-auto p-1 sm:grid-cols-2 xl:grid-cols-3" data-testid="company-cards">
-          {view.rows.map(({ company, deals, people, lastEngagement, attention }) => (
+        <div
+          ref={gridRef}
+          className={`custom-scroll grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-1 sm:grid-cols-2 xl:grid-cols-3 ${desktopGrid && cards.length ? '' : 'auto-rows-max'}`}
+          style={desktopGrid && cards.length ? { gridTemplateRows: 'repeat(3, minmax(212px, 1fr))' } : undefined}
+          data-testid="company-cards"
+        >
+          {view.rows.map(({ company, deals, people, lastEngagement, attention, metrics }) => (
             <div
               key={company.id}
               role="link"
@@ -171,7 +181,7 @@ export function CompaniesPage() {
               onKeyDown={(event) => {
                 if (event.key === 'Enter') navigate(`/companies/${company.id}`, { state: { from: '/companies' } })
               }}
-              className="flex min-h-[172px] cursor-pointer flex-col rounded-xl border border-border bg-surface p-4 text-left shadow-(--shadow-card) transition hover:border-accent-muted hover:shadow-md"
+              className="flex h-full min-h-[212px] cursor-pointer flex-col rounded-xl border border-border bg-surface p-4 text-left shadow-(--shadow-card) transition hover:border-accent-muted hover:shadow-md"
             >
               <span className="flex items-start gap-3">
                 <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-navy-900 text-white">
@@ -187,7 +197,17 @@ export function CompaniesPage() {
                 <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${companyStatusChip(company.status)}`}>{company.status}</span>
                 <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-navy-900">{company.classification}</span>
               </span>
-              <span className="mt-auto grid grid-cols-3 gap-2 border-t border-border pt-3 text-xs text-ink-muted">
+              <span className="mt-auto grid grid-cols-2 gap-2 pt-3" data-testid={`company-card-financials-${company.id}`}>
+                <span className="min-w-0 rounded-lg bg-canvas px-2.5 py-1.5">
+                  <span className="block text-[10px] font-semibold tracking-[0.06em] text-ink-subtle uppercase">Linked NWP</span>
+                  <span className="block truncate text-sm font-semibold text-navy-900 tabular-nums">{formatCurrency(metrics.nwp)}</span>
+                </span>
+                <span className="min-w-0 rounded-lg bg-canvas px-2.5 py-1.5">
+                  <span className="block text-[10px] font-semibold tracking-[0.06em] text-ink-subtle uppercase">Linked PF EBITDA</span>
+                  <span className="block truncate text-sm font-semibold text-navy-900 tabular-nums">{formatCurrency(metrics.pfEbitda)}</span>
+                </span>
+              </span>
+              <span className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-xs text-ink-muted">
                 <span className="flex items-center gap-1" title="Linked opportunities (all statuses)">
                   <Briefcase className="h-3.5 w-3.5" /> {deals} {deals === 1 ? 'deal' : 'deals'}
                 </span>

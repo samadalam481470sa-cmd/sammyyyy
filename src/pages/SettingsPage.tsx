@@ -7,6 +7,7 @@ import { ExcelImportAction } from '@/components/dashboard/ExcelImportAction'
 import { ImportReview } from '@/components/settings/ImportReview'
 import { CompanyBackfillCard } from '@/components/settings/CompanyBackfillCard'
 import { DemoResetCard } from '@/components/settings/DemoResetCard'
+import { LegacyContactCleanupCard } from '@/components/settings/LegacyContactCleanupCard'
 import { loadCrmMeetings } from '@/lib/crmMeetings'
 import { calendarOwnerKey, calendarOwnerLabel } from '@/lib/meetingCalendar'
 import { SCHEMA_VERSION } from '@/lib/portableDatabase'
@@ -115,6 +116,7 @@ export function SettingsPage() {
           <ExcelImportAction />
         </section>
 
+        <LegacyContactCleanupCard />
         <DemoResetCard />
         <CompanyBackfillCard />
 

@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useData } from '@/data/DataContext'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
-import { useResource } from '@/hooks/useResource'
 import { useCompanies, useEngagements, useFollowUps } from '@/hooks/useCompanyData'
 import { useDealLeads } from '@/hooks/useDealLeads'
 import { useWorkspaceRole } from '@/lib/workspaceSync'
 import { planDemoReset, type DemoResetPlan } from '@/lib/demoReset'
+import { useContacts } from '@/hooks/useContacts'
 
 const CONFIRM_WORD = 'RESET DEMO'
 
@@ -19,7 +18,7 @@ export function DemoResetCard() {
   const companies = useCompanies()
   const engagements = useEngagements()
   const followUps = useFollowUps()
-  const contacts = useResource<ContactRecord>('contacts', mockContacts)
+  const contacts = useContacts()
   const { leads } = useDealLeads()
   const role = useWorkspaceRole()
   const [open, setOpen] = useState(false)

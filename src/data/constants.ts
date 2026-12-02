@@ -72,16 +72,17 @@ export interface NavItem {
   enabled: boolean
 }
 
+/** Default sidebar order (Dec 2026 polish). A user's own drag-and-drop order still wins. */
 export const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', path: '/', enabled: true },
-  { id: 'opportunities', label: 'Opportunities', path: '/opportunities', enabled: true },
-  { id: 'deal-leads', label: 'Deal Leads', path: '/deal-leads', enabled: true },
   { id: 'companies', label: 'Relationships', path: '/companies', enabled: true },
-  { id: 'relationships', label: 'Contacts', path: '/relationships', enabled: true },
+  { id: 'opportunities', label: 'Opportunities', path: '/opportunities', enabled: true },
   { id: 'tasks', label: 'Tasks & Follow-Ups', path: '/tasks', enabled: true },
   { id: 'email', label: 'Email', path: '/email', enabled: true },
-  { id: 'reports', label: 'Reports', path: '/reports', enabled: true },
   { id: 'meetings', label: 'Meetings', path: '/meetings', enabled: true },
+  { id: 'relationships', label: 'Contacts', path: '/relationships', enabled: true },
+  { id: 'reports', label: 'Reports', path: '/reports', enabled: true },
+  { id: 'deal-leads', label: 'Deal Leads', path: '/deal-leads', enabled: true },
   { id: 'security', label: 'Security', path: '/security', enabled: true },
 ]
 

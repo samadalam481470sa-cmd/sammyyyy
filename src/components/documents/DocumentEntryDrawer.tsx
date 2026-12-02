@@ -66,6 +66,7 @@ export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentE
   const owner = sessionOwnerKey(user)
   const actor = user?.name || 'Newport user'
   const [entryId, setEntryId] = useState<string | null>(doc?.id ?? null)
+  const createdIdRef = useRef<string | null>(null)
   const record = useMemo(() => (entryId ? (documents.find((row) => row.id === entryId) ?? null) : null), [documents, entryId])
   const [draft, setDraft] = useState<Draft>(() => draftOf(doc))
   const [saved, setSaved] = useState<Draft>(() => draftOf(doc))
@@ -80,7 +81,10 @@ export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentE
   const savingRef = useRef(false)
 
   const nameText = draft.name.trim()
-  const duplicate = documents.some((row) => row.id !== entryId && (scope.kind === 'company' ? row.companyId === scope.id && !row.opportunityId : row.opportunityId === scope.id) && entryName(row).toLowerCase() === nameText.toLowerCase())
+  // The record being saved must never count as its own duplicate: a new entry appears in the list
+  // while its file is still uploading, before the save finishes.
+  const ownIds = new Set([entryId, createdIdRef.current].filter(Boolean) as string[])
+  const duplicate = documents.some((row) => !ownIds.has(row.id) && (scope.kind === 'company' ? row.companyId === scope.id && !row.opportunityId : row.opportunityId === scope.id) && entryName(row).toLowerCase() === nameText.toLowerCase())
   const problem = !nameText ? 'Enter a document name.' : duplicate ? 'Another document here already has this name.' : null
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved) || pendingFile != null || removeFile
   const canSave = dirty && !problem && !saving && !deleting
@@ -126,6 +130,7 @@ export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentE
           modifiedAt: new Date().toISOString(),
           modifiedBy: actor,
         })
+        createdIdRef.current = current.id
         created = true
       }
       const change = pendingFile
@@ -215,7 +220,7 @@ export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentE
         <label className={label}>
           Document name *
           <input className={input} value={draft.name} onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))} placeholder="e.g. Mutual NDA" data-testid="document-entry-name" />
-          {problem && draft.name.trim() && <span className="mt-1 block text-[11px] text-attention normal-case">{problem}</span>}
+          {problem && !saving && draft.name.trim() && <span className="mt-1 block text-[11px] text-attention normal-case">{problem}</span>}
         </label>
         <FileAttachmentField
           fileName={removeFile ? '' : record?.fileName}

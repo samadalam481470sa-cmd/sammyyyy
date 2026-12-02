@@ -12,6 +12,7 @@ import {
   Inbox,
   Info,
   Keyboard,
+  Loader2,
   Mail,
   MailOpen,
   Paperclip,
@@ -36,6 +37,7 @@ import { ensureMsal } from '@/auth/msal'
 import { useAuth } from '@/auth/AuthContext'
 import { EmailCalendar } from '@/components/email/EmailCalendar'
 import { SavedCorrespondence } from '@/components/email/SavedCorrespondence'
+import { ConversationThread } from '@/components/email/ConversationThread'
 import { useEngagements } from '@/hooks/useCompanyData'
 import type { EngagementRecord } from '@/types/companies'
 import { disableSenderPhotos, enableSenderPhotos, senderPhotosEnabled, useSenderPhoto } from '@/lib/senderPhotos'
@@ -95,6 +97,7 @@ import {
   disconnectOutlookMailbox,
   downloadOutlookAttachment,
   getOutlookMessage,
+  outlookConversation,
   graphTokenError,
   listOutlookAttachments,
   outlookToken,
@@ -507,6 +510,19 @@ export function EmailPage() {
   const [photosOn, setPhotosOn] = useState(() => senderPhotosEnabled())
   const [view, setView] = useState<'mail' | 'calendar'>(() => (params.get('view') === 'calendar' ? 'calendar' : 'mail'))
   const openParam = params.get('open')
+  // A message opened from a Company Profile: show a spinner until it is found, then its conversation.
+  const [deepLink, setDeepLink] = useState<{ state: 'loading' | 'error'; message?: string } | null>(() => (params.get('open') || params.get('saved') ? { state: 'loading' } : null))
+  const [deepRetry, setDeepRetry] = useState(0)
+  const [thread, setThread] = useState<{ anchorId: string; threadId: string; messages: MailMessage[] } | null>(null)
+  const loadThread = async (anchor: MailMessage) => {
+    if (!anchor.threadId || isGmailId(anchor.id)) return
+    const token = await outlookToken(false).catch(() => null)
+    if (!token) return
+    const list = await outlookConversation(token, anchor.threadId).catch(() => [] as MailMessage[])
+    if (!list.some((m) => m.id === anchor.id)) list.push(anchor)
+    list.sort((a, b) => a.at.localeCompare(b.at))
+    if (list.length > 1) setThread({ anchorId: anchor.id, threadId: anchor.threadId, messages: list })
+  }
   // The bell's "View all in Email" arrives as ?filter=unread: show the Inbox with Unread selected.
   const filterParam = params.get('filter')
   useEffect(() => {
@@ -532,15 +548,30 @@ export function EmailPage() {
       // Opened from a Company Profile: the message may be older than this device's mailbox copy.
       if (isGmailId(openParam)) return
       let cancel = false
-      void outlookToken(false).then(async (token) => {
-        if (!token || cancel) return
-        const found = await getOutlookMessage(token, openParam, 'archive')
-        if (!found || cancel) return
-        setView('mail')
-        setSearchResult({ query: 'From the company profile', messages: [found], searched: ['outlook'], failed: [] })
-        openMessage(found)
-        clear()
-      })
+      setDeepLink({ state: 'loading' })
+      void outlookToken(false)
+        .then(async (token) => {
+          if (cancel) return
+          if (!token) {
+            setDeepLink({ state: 'error', message: 'Outlook is not connected in this browser, so the email could not be opened.' })
+            return
+          }
+          const found = await getOutlookMessage(token, openParam, 'archive')
+          if (cancel) return
+          if (!found) {
+            setDeepLink({ state: 'error', message: 'This email is no longer in your mailbox, or Outlook did not return it.' })
+            return
+          }
+          setView('mail')
+          setSearchResult({ query: 'From the company profile', messages: [found], searched: ['outlook'], failed: [] })
+          openMessage(found)
+          setDeepLink(null)
+          void loadThread(found)
+          clear()
+        })
+        .catch((err: unknown) => {
+          if (!cancel) setDeepLink({ state: 'error', message: err instanceof Error ? err.message : 'Outlook could not be reached.' })
+        })
       return () => {
         cancel = true
       }
@@ -549,9 +580,11 @@ export function EmailPage() {
     setFolder(message.folder)
     setSearchResult(null)
     openMessage(message)
+    setDeepLink(null)
+    void loadThread(message)
     clear()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openParam, messages])
+  }, [openParam, messages, deepRetry])
 
   // A saved company email (?saved=<engagement id>): open the exact newest saved message from this
   // mailbox; when it is not in this mailbox (someone else saved it), show the shared copy.
@@ -562,7 +595,10 @@ export function EmailPage() {
   useEffect(() => {
     if (!savedParam || handledSaved.current === savedParam) return
     const row = engagementsApi.items.find((item) => item.id === savedParam)
-    if (!row) return
+    if (!row) {
+      if (!engagementsApi.loading) setDeepLink({ state: 'error', message: 'This saved email is no longer in the company records.' })
+      return
+    }
     handledSaved.current = savedParam
     const next = new URLSearchParams(params)
     next.delete('saved')
@@ -574,6 +610,8 @@ export function EmailPage() {
       setFolder(local.folder)
       setSearchResult(null)
       openMessage(local)
+      setDeepLink(null)
+      void loadThread(local)
       return
     }
     void (async () => {
@@ -584,13 +622,23 @@ export function EmailPage() {
           setView('mail')
           setSearchResult({ query: 'Saved company email', messages: [found], searched: ['outlook'], failed: [] })
           openMessage(found)
+          setDeepLink(null)
+          void loadThread(found)
           return
         }
       }
+      setDeepLink(null)
       setSavedThread(row)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedParam, engagementsApi.items])
+  }, [savedParam, engagementsApi.items, engagementsApi.loading, deepRetry])
+
+  // Never spin forever: a deep link that has not resolved in 30 seconds shows Retry instead.
+  useEffect(() => {
+    if (deepLink?.state !== 'loading') return
+    const timer = window.setTimeout(() => setDeepLink((cur) => (cur?.state === 'loading' ? { state: 'error', message: 'Outlook is taking too long to return this email.' } : cur)), 30_000)
+    return () => window.clearTimeout(timer)
+  }, [deepLink?.state, deepRetry])
 
   const openMessage = (message: MailMessage) => {
     setComposing(null)
@@ -1633,6 +1681,7 @@ export function EmailPage() {
                     ))}
                   </ul>
                 )}
+                {thread && thread.threadId === selected.threadId && <ConversationThread thread={thread} selectedId={selected.id} onReply={(m) => reply(m, false)} onForward={(m) => forward(m)} />}
                 <MailBody key={selected.id} message={selected} error={bodyErrors[selected.id]} onRetry={() => setBodyRetry((n) => n + 1)} />
                 <div className="mt-6 flex flex-wrap gap-2">
                   <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#e0e0e0] px-3 text-sm hover:bg-[#f5f5f5]" onClick={() => reply(selected, false)}>
@@ -1646,6 +1695,24 @@ export function EmailPage() {
                   </button>
                 </div>
               </article>
+            ) : deepLink?.state === 'loading' ? (
+              <div className="flex h-full min-h-60 flex-col items-center justify-center gap-3 p-6 text-center text-[#616161]" role="status" data-testid="email-deeplink-loading">
+                <Loader2 className="h-8 w-8 animate-spin text-[#0f6cbd]" />
+                <p className="text-sm font-semibold text-[#242424]">Loading email…</p>
+              </div>
+            ) : deepLink?.state === 'error' ? (
+              <div className="flex h-full min-h-60 flex-col items-center justify-center gap-3 p-6 text-center text-[#616161]" data-testid="email-deeplink-error">
+                <MailOpen className="h-10 w-10 text-[#c0c0c0]" />
+                <p className="max-w-sm text-sm text-[#242424]">{deepLink.message}</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setDeepRetry((n) => n + 1)} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#0f6cbd] px-3 text-sm font-semibold text-white">
+                    <RefreshCw className="h-4 w-4" /> Retry
+                  </button>
+                  <button type="button" onClick={() => setDeepLink(null)} className="inline-flex h-8 items-center rounded-md border border-[#e0e0e0] px-3 text-sm hover:bg-[#f5f5f5]">
+                    Dismiss
+                  </button>
+                </div>
+              </div>
             ) : (
               <div className="flex h-full min-h-60 flex-col items-center justify-center p-6 text-center text-[#616161]">
                 <MailOpen className="mb-3 h-10 w-10 text-[#c0c0c0]" />

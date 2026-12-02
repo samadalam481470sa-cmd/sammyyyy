@@ -1,12 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { useAuth } from '@/auth/AuthContext'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
 import { useCrmMeetings } from '@/hooks/useCrmMeetings'
-import { useResource } from '@/hooks/useResource'
 import { newRecordId, useEngagements, useFollowUps } from '@/hooks/useCompanyData'
 import { readTranscriptText } from '@/lib/crmMeetings'
 import { meetingEngagementId, meetingIsPublishable, meetingToEngagement, newFollowUps, sameEngagement, stableHash } from '@/lib/engagements'
 import type { EngagementRecord } from '@/types/companies'
+import { useContacts } from '@/hooks/useContacts'
 
 /**
  * Publishes this person's saved, company-linked Meeting History to the shared company Engagement,
@@ -18,7 +17,7 @@ export function MeetingPublisher() {
   const meetingsApi = useCrmMeetings()
   const engagements = useEngagements()
   const followUps = useFollowUps()
-  const contacts = useResource<ContactRecord>('contacts', mockContacts)
+  const contacts = useContacts()
   const running = useRef(false)
   const owner = meetingsApi.owner
   const mine = `eng_mtg_${stableHash(owner)}_`

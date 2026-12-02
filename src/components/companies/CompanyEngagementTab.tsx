@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { CalendarDays, Mail, MessageSquare, NotebookPen, Phone, Plus, Sparkles } from 'lucide-react'
-import { useResource } from '@/hooks/useResource'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
 import { useData } from '@/data/DataContext'
 import { useEngagements, useFollowUps } from '@/hooks/useCompanyData'
 import { CenteredModal, SideDrawer } from '@/components/shared/Overlay'
@@ -13,6 +11,7 @@ import { FollowUpsView } from '@/components/companies/FollowUpsView'
 import { CompanyMeetingsView, companyMeetings } from '@/components/companies/CompanyMeetingsView'
 import { formatDate } from '@/utils/dashboard'
 import type { CompanyRecord, EngagementRecord } from '@/types/companies'
+import { useContacts } from '@/hooks/useContacts'
 
 const VIEWS = [
   { id: 'all', label: 'All Engagements' },
@@ -39,7 +38,7 @@ export function CompanyEngagementTab({ company }: { company: CompanyRecord }) {
   const { opportunities } = useData()
   const engagements = useEngagements()
   const followUps = useFollowUps()
-  const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
+  const contactsApi = useContacts()
   const view: View = (VIEWS.some((v) => v.id === params.get('view')) ? params.get('view') : 'all') as View
   const [openId, setOpenId] = useState<string | null>(() => params.get('engagement'))
   const [creating, setCreating] = useState<null | 'engagement' | 'meeting'>(null)
@@ -49,6 +48,8 @@ export function CompanyEngagementTab({ company }: { company: CompanyRecord }) {
   const meetings = useMemo(() => companyMeetings(rows, company.id), [rows, company.id])
   const selected = openId ? (rows.find((row) => row.id === openId) ?? null) : null
   const pendingFollowUps = followUps.items.filter((row) => row.companyId === company.id && row.status === 'Suggested').length
+  // All Engagements needs no badge: the main Engagement tab already shows the total.
+  const viewCounts: Record<View, number> = { all: 0, meetings: meetings.length, emails: rows.filter((row) => row.type === 'Email' || row.source.kind === 'email').length, followups: pendingFollowUps }
   useEffect(() => {
     if (openId && !engagements.loading && !rows.some((row) => row.id === openId)) setOpenId(null)
   }, [openId, rows, engagements.loading])
@@ -93,7 +94,11 @@ export function CompanyEngagementTab({ company }: { company: CompanyRecord }) {
               data-testid={`engagement-view-${v.id}`}
             >
               {v.label}
-              {v.id === 'followups' && pendingFollowUps > 0 && <span className={`ml-1.5 rounded-full px-1.5 text-xs ${view === v.id ? 'bg-white/20' : 'bg-accent-soft text-navy-900'}`}>{pendingFollowUps}</span>}
+              {viewCounts[v.id] > 0 && (
+                <span className={`ml-1.5 rounded-full px-1.5 text-xs ${view === v.id ? 'bg-white/20' : v.id === 'followups' ? 'bg-accent-soft text-navy-900' : 'bg-canvas text-ink-muted'}`} data-testid={`engagement-view-count-${v.id}`}>
+                  {viewCounts[v.id]}
+                </span>
+              )}
             </button>
           ))}
         </div>

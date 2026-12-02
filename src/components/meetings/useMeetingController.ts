@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useData } from '@/data/DataContext'
-import { useResource } from '@/hooks/useResource'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
+import { type ContactRecord } from '@/data/mockModules'
 import { cleanRecordingUrl, readTranscriptText } from '@/lib/crmMeetings'
 import { meetingLinkInfo } from '@/lib/graphCalendar'
 import type { CrmMeeting } from '@/types/crmMeeting'
@@ -9,6 +8,7 @@ import type { useCrmMeetings } from '@/hooks/useCrmMeetings'
 import { useCompanies } from '@/hooks/useCompanyData'
 import { opportunityHasCompany, targetCompanyId } from '@/lib/companies'
 import type { Opportunity } from '@/types'
+import { useContacts } from '@/hooks/useContacts'
 
 export type MeetingsApi = ReturnType<typeof useCrmMeetings>
 
@@ -61,7 +61,7 @@ function draftFrom(m: CrmMeeting, autoContacts: string[] | null): MeetingDraft {
  */
 export function useMeetingController(api: MeetingsApi, meeting: CrmMeeting) {
   const { opportunities } = useData()
-  const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
+  const contactsApi = useContacts()
   const companiesApi = useCompanies()
   const stored =
     api.meetings.find((m) => m.id === meeting.id) ??

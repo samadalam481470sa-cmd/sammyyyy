@@ -2,15 +2,14 @@ import { useMemo, useRef } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { useData } from '@/data/DataContext'
-import { useResource } from '@/hooks/useResource'
-import { mockContacts, type ContactRecord } from '@/data/mockModules'
-import { useCompanies, useEngagements } from '@/hooks/useCompanyData'
+import { useCompanies, useEngagements, useFollowUps } from '@/hooks/useCompanyData'
 import { useDealLeads } from '@/hooks/useDealLeads'
 import { companyMetrics, contactsForCompany, opportunityHasCompany } from '@/lib/companies'
 import { formatCurrency, formatDate } from '@/utils/dashboard'
 import type { OpportunityEditorHandle } from '@/components/shared/EditorGuardContext'
 import { CompanyAttentionBadge } from '@/components/companies/CompanyAttentionBadge'
 import { companyAttention } from '@/lib/companyAttention'
+import { companyTabCounts } from '@/lib/companyCounts'
 import { companyStatusChip } from '@/components/companies/companyStyles'
 import { CompanyOverviewTab } from '@/components/companies/CompanyOverviewTab'
 import { CompanyOpportunitiesTab } from '@/components/companies/CompanyOpportunitiesTab'
@@ -19,6 +18,7 @@ import { CompanyContactsTab } from '@/components/companies/CompanyContactsTab'
 import { CompanyTasksTab } from '@/components/companies/CompanyTasksTab'
 import { CompanyDocumentsTab } from '@/components/companies/CompanyDocumentsTab'
 import { CompanyActivityTab } from '@/components/companies/CompanyActivityTab'
+import { useContacts } from '@/hooks/useContacts'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -40,7 +40,7 @@ export function CompanyProfilePage() {
   const { opportunities, tasks, documents } = useData()
   const companies = useCompanies()
   const engagements = useEngagements()
-  const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
+  const contactsApi = useContacts()
   const { leads } = useDealLeads()
   const overview = useRef<OpportunityEditorHandle>(null)
   const company = companies.items.find((row) => row.id === companyId) ?? null
@@ -50,6 +50,11 @@ export function CompanyProfilePage() {
 
   const metrics = useMemo(() => companyMetrics(companyId, opportunities), [companyId, opportunities])
   const people = useMemo(() => contactsForCompany(companyId, contactsApi.items), [companyId, contactsApi.items])
+  const followUps = useFollowUps()
+  const counts = useMemo(
+    () => companyTabCounts(companyId, { opportunities, engagements: engagements.items, contactCount: people.length, tasks, documents, followUps: followUps.items }),
+    [companyId, opportunities, engagements.items, people.length, tasks, documents, followUps.items],
+  )
   const lastEngagement = useMemo(
     () => engagements.items.filter((row) => row.companyId === companyId).reduce<string | null>((latest, row) => (!latest || row.occurredAt > latest ? row.occurredAt : latest), null),
     [engagements.items, companyId],
@@ -146,8 +151,11 @@ export function CompanyProfilePage() {
               className={`border-b-2 px-3.5 py-2 text-sm font-semibold ${tab === row.id ? 'border-navy-900 text-navy-900' : 'border-transparent text-ink-muted hover:text-ink'}`}
             >
               {row.label}
-              {row.id === 'opportunities' && metrics.count > 0 && <span className="ml-1.5 rounded-full bg-canvas px-1.5 text-xs">{metrics.count}</span>}
-              {row.id === 'contacts' && people.length > 0 && <span className="ml-1.5 rounded-full bg-canvas px-1.5 text-xs">{people.length}</span>}
+              {row.id !== 'activity' && row.id !== 'overview' && counts[row.id] > 0 && (
+                <span className="ml-1.5 rounded-full bg-canvas px-1.5 text-xs" data-testid={`company-tab-count-${row.id}`}>
+                  {counts[row.id]}
+                </span>
+              )}
             </button>
           ))}
         </nav>

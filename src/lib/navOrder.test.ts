@@ -47,3 +47,20 @@ describe('navOrder', () => {
     ])
   })
 })
+
+import { isLegacyDefaultOrder } from './navOrder'
+
+describe('Dec 2026 default sidebar order', () => {
+  const next = ['dashboard', 'companies', 'opportunities', 'tasks', 'email', 'meetings', 'relationships', 'reports', 'deal-leads', 'security']
+  it('an untouched old default moves to the new default', () => {
+    const old = ['dashboard', 'opportunities', 'deal-leads', 'companies', 'relationships', 'tasks', 'email', 'reports', 'meetings', 'security']
+    expect(isLegacyDefaultOrder(old)).toBe(true)
+    expect(mergeNavOrderWithDefaults(next, old)).toEqual(next)
+    expect(mergeNavOrderWithDefaults(next, ['dashboard', 'opportunities', 'relationships', 'tasks', 'documents', 'email', 'reports', 'meetings', 'security'])).toEqual(next)
+  })
+  it('a customized order is kept', () => {
+    const custom = ['dashboard', 'email', 'opportunities', 'deal-leads', 'companies', 'relationships', 'tasks', 'reports', 'meetings', 'security']
+    expect(isLegacyDefaultOrder(custom)).toBe(false)
+    expect(mergeNavOrderWithDefaults(next, custom)).toEqual(custom)
+  })
+})
