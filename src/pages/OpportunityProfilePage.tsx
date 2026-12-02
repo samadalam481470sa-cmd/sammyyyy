@@ -9,11 +9,10 @@ import { MeetingDrawer } from '@/components/meetings/MeetingDrawer'
 import { OpportunityMeetingsSplit } from '@/components/meetings/OpportunityMeetingsSplit'
 import { AddMeetingDrawer } from '@/components/meetings/AddMeetingDrawer'
 import { useCrmMeetings } from '@/hooks/useCrmMeetings'
-import { priorityChipClass } from '@/lib/priorityStyles'
 import { useData } from '@/data/DataContext'
 import { useDealLeads } from '@/hooks/useDealLeads'
 import { badgeClass, stageBadge, statusBadge } from '@/utils/badges'
-import { mockContacts, type ContactRecord, type TaskRecord } from '@/data/mockModules'
+import { mockContacts, type ContactRecord } from '@/data/mockModules'
 import { useResource } from '@/hooks/useResource'
 import { primaryDealWarning } from '@/lib/attention'
 import { statusStageConflict } from '@/lib/statusHistory'
@@ -21,7 +20,6 @@ import { dealIdFromOpportunity } from '@/lib/dealId'
 import { isDeletedTask, isHistoryTask, isUnfinishedTask } from '@/lib/taskLifecycle'
 import { sortVisibleTasks } from '@/lib/taskSort'
 import { targetCompanyId } from '@/lib/companies'
-import { taskWarning } from '@/lib/taskWarning'
 import { formatCurrency, formatDate, formatRelativeTime } from '@/utils/dashboard'
 import { DocumentEntriesPanel } from '@/components/documents/DocumentEntriesPanel'
 import type { DocumentScope } from '@/lib/documentEntries'
@@ -32,7 +30,8 @@ import { OpportunityEditor } from '@/components/shared/OpportunityEditor'
 import { WarningTriangle } from '@/components/shared/WarningTriangle'
 import { NewTaskDrawer } from '@/components/tasks/NewTaskDrawer'
 import { TaskEditor } from '@/components/tasks/TaskEditor'
-import { TaskDueCell } from '@/components/tasks/TaskDueCell'
+import { TaskSections } from '@/components/tasks/TaskSections'
+import { pickMostUrgentTask } from '@/lib/nextAction'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -356,31 +355,25 @@ export function OpportunityProfilePage() {
         )}
 
         {tab === 'tasks' && (
-          <div className="custom-scroll min-h-0 flex-1 space-y-4 overflow-y-auto">
-            <Card title="Next Action">
-              <div className="px-5 py-3 text-sm">
-                {opportunity.nextAction ? (
-                  <p>
-                    <span className="font-semibold text-ink">{opportunity.nextAction}</span>
-                    <span className="text-ink-muted"> · due {formatDate(opportunity.nextActionDate)} · priority {opportunity.priority}</span>
-                  </p>
-                ) : (
-                  <p className="text-ink-muted">No next action. The earliest-due unfinished task becomes the Next Action.</p>
-                )}
-              </div>
-            </Card>
-            <Card title={`Open tasks (${openTasks.length})`} action={<button type="button" className={addButton} onClick={() => guarded(() => setNewTask(true))} data-testid="profile-new-task"><Plus className="h-4 w-4" /> New Task</button>}>
-              {pausedDeal && openTasks.length > 0 && (
+          <TaskSections
+            next={pausedDeal ? null : (openTasks.find((task) => task.id === opportunity.nextActionTaskId) ?? pickMostUrgentTask(openTasks))}
+            open={sortVisibleTasks(openTasks)}
+            done={[...doneTasks].sort((a, b) => String(b.completedAt ?? b.archivedAt ?? b.updatedAt ?? '').localeCompare(String(a.completedAt ?? a.archivedAt ?? a.updatedAt ?? '')))}
+            selectedId={taskId ?? focusTask}
+            onOpen={(id) => setTaskId(id)}
+            onNew={() => guarded(() => setNewTask(true))}
+            newTestId="profile-new-task"
+            paused={pausedDeal}
+            emptyNext={pausedDeal ? `Paused while the deal is ${opportunity.status}.` : 'No next action. The earliest-due unfinished task becomes the Next Action.'}
+            openNote={
+              pausedDeal && openTasks.length > 0 ? (
                 <p className="border-b border-border bg-canvas px-5 py-2 text-xs text-ink-muted" data-testid="paused-note">
                   Paused — this deal is {opportunity.status}. Its unfinished tasks stay here unchanged, are hidden from Tasks & Follow-Ups and the Dashboard, and return there if the deal becomes Active, Pending or Completed.
                 </p>
-              )}
-              <TaskTable rows={openTasks} selectedId={taskId ?? focusTask} paused={pausedDeal} drivingId={opportunity.nextActionTaskId ?? null} onOpen={(id) => setTaskId(id)} empty="No open tasks for this opportunity." />
-            </Card>
-            <Card title={`Completed & archived (${doneTasks.length})`}>
-              <TaskTable rows={doneTasks} selectedId={taskId ?? focusTask} onOpen={(id) => setTaskId(id)} empty="No completed tasks yet." />
-            </Card>
-          </div>
+              ) : null
+            }
+            testId="profile-tasks"
+          />
         )}
 
         {tab === 'relationships' && (
@@ -506,57 +499,3 @@ export function OpportunityProfilePage() {
   )
 }
 
-function TaskTable({ rows, selectedId, onOpen, empty, drivingId = null, paused = false }: { rows: TaskRecord[]; selectedId: string | null; onOpen: (id: string) => void; empty: string; drivingId?: string | null; paused?: boolean }) {
-  if (!rows.length) return <Empty>{empty}</Empty>
-  return (
-    <table className="w-full table-fixed text-left text-sm">
-      <thead className="bg-canvas text-[11px] tracking-[0.06em] text-ink-subtle uppercase">
-        <tr className="border-b border-border">
-          <th className="w-[12%] px-5 py-3 font-semibold">Priority</th>
-          <th className="w-[38%] px-3 py-3 font-semibold">Action</th>
-          <th className="w-[20%] px-3 py-3 font-semibold">Owner</th>
-          <th className="w-[15%] px-3 py-3 font-semibold">Due</th>
-          <th className="w-[15%] px-5 py-3 font-semibold">Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((task) => (
-          <tr
-            key={task.id}
-            tabIndex={0}
-            aria-selected={selectedId === task.id}
-            data-focused-row={selectedId === task.id ? 'true' : undefined}
-            onClick={() => onOpen(task.id)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') onOpen(task.id)
-            }}
-            className={`cursor-pointer border-b border-border/70 ${selectedId === task.id ? 'bg-accent-soft/60' : 'hover:bg-accent-soft/30'}`}
-          >
-            <td className="px-5 py-3.5">
-              <span className={priorityChipClass(task.priority)}>{task.priority}</span>
-            </td>
-            <td className="px-3 py-3.5 font-medium">
-              <span className="flex items-center gap-1.5">
-                <span className="truncate">{task.action}</span>
-                {!paused && <WarningTriangle warning={taskWarning(task)} />}
-                {paused && isUnfinishedTask(task) && (
-                  <span className="shrink-0 rounded bg-[#eef0f3] px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted" title="Parent deal is not Active or Pending" data-testid="paused-badge">
-                    Paused
-                  </span>
-                )}
-                {drivingId === task.id && !paused && (
-                  <span className="shrink-0 rounded bg-navy-900 px-1.5 py-0.5 text-[10px] font-semibold text-white" title="Earliest-due open task: this is the deal's Next Action and drives Needs Attention" data-testid="driving-task">
-                    Next action
-                  </span>
-                )}
-              </span>
-            </td>
-            <td className="truncate px-3 py-3.5 text-ink-muted">{task.owner || '—'}</td>
-            <td className="px-3 py-2">{paused ? <span className="text-ink-muted">{formatDate(task.dueDate)}</span> : <TaskDueCell task={task} />}</td>
-            <td className="px-5 py-3.5 text-ink-muted">{task.archivedAt ? 'Archived' : paused && isUnfinishedTask(task) ? `${task.status} · Paused` : task.status}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}

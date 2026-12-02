@@ -3,7 +3,7 @@ import { FileClock } from 'lucide-react'
 import type { DocumentRecord, DocumentVersion } from '@/data/mockModules'
 import { useData } from '@/data/DataContext'
 import { useAuth } from '@/auth/AuthContext'
-import { DrawerHeader } from '@/components/shared/Overlay'
+import { DrawerHeader, ModalHeader } from '@/components/shared/Overlay'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { UnsavedChangesDialog } from '@/components/shared/UnsavedChangesDialog'
 import { FileAttachmentField } from '@/components/documents/FileAttachmentField'
@@ -29,7 +29,10 @@ interface DocumentEntryDrawerProps {
   /** The entry to edit; null creates a new one. */
   doc: DocumentRecord | null
   onClose: () => void
+  /** Called once a new entry is fully saved (file included). */
   onCreated?: (doc: DocumentRecord) => void
+  /** Centered create modal instead of the side drawer header. */
+  variant?: 'drawer' | 'modal'
 }
 
 type Draft = { name: string; link: string; notes: string } & Record<LifecycleKey, string>
@@ -57,7 +60,7 @@ function mimeForName(name: string): string {
 const stampText = (at: string | null | undefined, by: string | null | undefined) => (at ? `${formatDate(at)}${by ? ` by ${by}` : ''}` : '—')
 
 /** One named document entry: its file, business dates and version history. */
-export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentEntryDrawerProps>(function DocumentEntryDrawer({ scope, scopeLabel, folder, projectName = '', doc, onClose, onCreated }, ref) {
+export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentEntryDrawerProps>(function DocumentEntryDrawer({ scope, scopeLabel, folder, projectName = '', doc, onClose, onCreated, variant = 'drawer' }, ref) {
   const { documents, createDocument, saveDocument, deleteDocument } = useData()
   const { user } = useAuth()
   const owner = sessionOwnerKey(user)
@@ -107,6 +110,7 @@ export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentE
         executedAt: draft.executedAt || null,
       }
       let current = record
+      let created = false
       if (!current) {
         current = await createDocument({
           ...fields,
@@ -122,7 +126,7 @@ export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentE
           modifiedAt: new Date().toISOString(),
           modifiedBy: actor,
         })
-        onCreated?.(current)
+        created = true
       }
       const change = pendingFile
         ? ({ kind: 'upload', file: { fileName: pendingFile.name, fileSize: pendingFile.size, fileType: fileTypeFromFileName(pendingFile.name), fileKey: newFileKey(current.id) } } as const)
@@ -151,6 +155,7 @@ export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentE
       setPendingFile(null)
       setRemoveFile(false)
       setMessage(savedMessageLabel())
+      if (created) onCreated?.(result)
       return true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed')
@@ -200,8 +205,12 @@ export const DocumentEntryDrawer = forwardRef<OpportunityEditorHandle, DocumentE
   const input = 'mt-1 h-10 w-full rounded-lg border border-border px-3 text-sm font-normal text-ink'
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="document-entry">
-      <DrawerHeader eyebrow={scopeLabel} title={record ? entryName(record) : 'New Document'} subtitle={record ? undefined : 'Nothing is created until you save.'} onClose={() => requestLeave(onClose)} closeLabel="Close document" />
+    <div className={`flex min-h-0 flex-col ${variant === 'modal' ? 'flex-1' : 'h-full'}`} data-testid="document-entry">
+      {variant === 'modal' ? (
+        <ModalHeader eyebrow="Unsaved draft" title="New Document" subtitle={`${scopeLabel} · nothing is created until you save.`} onClose={() => requestLeave(onClose)} closeLabel="Close new document" />
+      ) : (
+        <DrawerHeader eyebrow={scopeLabel} title={record ? entryName(record) : 'New Document'} subtitle={record ? undefined : 'Nothing is created until you save.'} onClose={() => requestLeave(onClose)} closeLabel="Close document" />
+      )}
       <div className="custom-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
         <label className={label}>
           Document name *

@@ -9,9 +9,9 @@ Branch `sprint/dec-2026-followup` (from merged PR #13). Status per priority:
 | P3 | Company Profile Needs Attention pill (same rules as card badge, `lib/companyAttention.ts`) | DONE |
 | P4 | Engagement views (All/Meetings/Emails/Follow-Ups), click routing, Meetings split view, Opportunity Meetings split view | DONE |
 | P5 | Email Saved state, Saved rows open Email page (`/email?saved=`), Back-to-company hydration (in-memory cache + scroll), project preselect | DONE |
-| P6 | Tasks consistency between Company and Opportunity profiles | NOT STARTED |
-| P7 | New Document centered modal, icon tiles, Summarizing spinner | NOT STARTED |
-| P8 | QA, PR, handoff | NOT STARTED |
+| P6 | Tasks consistency between Company and Opportunity profiles (shared `TaskSections`) | DONE |
+| P7 | New Document centered modal, icon tiles, Summarizing spinner + retry | DONE |
+| P8 | QA, PR, handoff | DONE: tsc clean, 382 tests pass, build OK; PR opened, not merged or deployed. Demo reset NOT applied |
 
 Demo scope rules live in `src/lib/demoReset.ts` (header comment). Records without a demo id or demo company are never changed.
 
