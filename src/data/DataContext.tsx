@@ -22,6 +22,7 @@ import { pullCrmVault, pushCrmVault } from '@/lib/onedriveVault'
 import {
   WORKSPACE_STATE_EVENT,
   isWorkspaceShared,
+  COMPANY_COLLECTIONS,
   pullWorkspace,
   pushWorkspaceChanges,
   deleteWorkspaceLead,
@@ -363,6 +364,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   // Meeting history is user-private: it is never part of the shared snapshot.
   const workspaceSnapshot = (): Partial<Record<WorkspaceCollection, { id: string }[]>> => ({
+    // Companies first: the server checks links to them in the same save.
+    companies: loadOwnedCollection<{ id: string }>('companies', owner, []),
     opportunities: oppsRef.current,
     tasks: tasksRef.current,
     documents: docsRef.current,
@@ -370,6 +373,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     dealLeads: loadRoster(owner),
     activity: activityRef.current,
     documentTypes: storedCustomTypes().map((name) => ({ id: name.toLowerCase(), name })),
+    engagements: loadOwnedCollection<{ id: string }>('engagements', owner, []),
+    followUps: loadOwnedCollection<{ id: string }>('followUps', owner, []),
   })
 
   const snapshotKeys = () => {
@@ -516,6 +521,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     saveOwnedCollection('contacts', owner, contacts)
     const detail: ResourceChangedDetail = { resource: 'contacts', owner, source: -1, items: contacts }
     window.dispatchEvent(new CustomEvent(RESOURCE_CHANGED, { detail }))
+    for (const name of COMPANY_COLLECTIONS) {
+      const items = list<{ id: string }>(name)
+      saveOwnedCollection(name, owner, items)
+      window.dispatchEvent(new CustomEvent(RESOURCE_CHANGED, { detail: { resource: name, owner, source: -1, items } satisfies ResourceChangedDetail }))
+    }
     // The roster is what the server says. Nothing adds a lead back here.
     const dealLeads = list<DealLead>('dealLeads')
     saveOwnedCollection(DEAL_LEADS_RESOURCE, owner, dealLeads)
@@ -800,7 +810,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const onLocalChange = (event: Event) => {
       const detail = (event as CustomEvent<ResourceChangedDetail>).detail
       if (detail?.resource === DEAL_LEADS_RESOURCE && detail.owner === owner) setRoster(detail.items as DealLead[])
-      if ((detail?.resource === 'contacts' || detail?.resource === DEAL_LEADS_RESOURCE) && detail.source !== -1) pushCloud()
+      const shared = detail?.resource === 'contacts' || detail?.resource === DEAL_LEADS_RESOURCE || (COMPANY_COLLECTIONS as readonly string[]).includes(detail?.resource ?? '')
+      if (shared && detail.source !== -1) pushCloud()
     }
     const onTypes = () => pushCloud()
     const onState = () => {

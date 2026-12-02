@@ -9,7 +9,10 @@ import { getMicrosoftIdToken } from '@/auth/msal'
 export const WORKSPACE_SESSION_KEY = 'newport_crm_workspace_session'
 export const WORKSPACE_STATE_EVENT = 'newport-workspace-state'
 
-export type WorkspaceCollection = 'opportunities' | 'tasks' | 'documents' | 'contacts' | 'dealLeads' | 'activity' | 'documentTypes'
+export type WorkspaceCollection = 'opportunities' | 'tasks' | 'documents' | 'contacts' | 'dealLeads' | 'activity' | 'documentTypes' | 'companies' | 'engagements' | 'followUps'
+
+/** Shared collections kept like contacts: one owned list per signed-in person, synced to the server. */
+export const COMPANY_COLLECTIONS = ['companies', 'engagements', 'followUps'] as const
 
 export interface WorkspaceRecord {
   collection: WorkspaceCollection

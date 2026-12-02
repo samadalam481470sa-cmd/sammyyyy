@@ -1,4 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react'
+import { contactProjectIds } from '@/lib/contactProjects'
 import { CONTACT_STATUSES, type ContactRecord } from '@/data/mockModules'
 import { useData } from '@/data/DataContext'
 import type { ResourceApi } from '@/hooks/useResource'
@@ -20,11 +21,7 @@ export const RELATIONSHIP_STATUS_CHIP: Record<string, string> = {
   'Do Not Contact': 'bg-[#fbe9e7] text-[#a8321f]',
 }
 
-export function contactProjectIds(contact: Pick<ContactRecord, 'opportunityId' | 'opportunityIds'>): string[] {
-  const ids = [...(contact.opportunityIds ?? [])]
-  if (contact.opportunityId && !ids.includes(contact.opportunityId)) ids.unshift(contact.opportunityId)
-  return ids
-}
+export { contactProjectIds }
 
 export function blankContact(): ContactRecord {
   return {

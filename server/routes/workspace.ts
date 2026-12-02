@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { db, createSessionToken, hashToken } from '../db/index.ts'
 import { aiRateLimit, authRateLimit, fileWriteLimit, lockoutGuard, recordAuthFailure, clearAuthFailures, requireAuth, workspaceWriteLimit, writeAudit } from '../middleware/security.ts'
 import { STRIKES, addStrikes, logDefenseEvent, uploadProblem } from '../middleware/defense.ts'
-import { changedFields, deadLeadReferences, leadDependencies, protectLeadIdentity } from '../services/workspaceRules.ts'
+import { changedFields, companyDependencies, companyLinkProblem, deadLeadReferences, leadDependencies, protectLeadIdentity } from '../services/workspaceRules.ts'
 import { accessPolicy, isAllowed, verifyMicrosoftIdToken } from '../services/microsoftToken.ts'
 import { SummaryUnavailable, meetingSummaryProvider, summarizeTranscript } from '../services/meetingSummary.ts'
 import { geminiModel, geminiReachability, geminiSelfTest } from '../services/gemini.ts'
@@ -16,7 +16,7 @@ import { geminiModel, geminiReachability, geminiSelfTest } from '../services/gem
 export const workspaceRouter = Router()
 export const microsoftAuthRouter = Router()
 
-export const WORKSPACE_COLLECTIONS = ['opportunities', 'tasks', 'documents', 'contacts', 'dealLeads', 'activity', 'documentTypes'] as const
+export const WORKSPACE_COLLECTIONS = ['opportunities', 'tasks', 'documents', 'contacts', 'dealLeads', 'activity', 'documentTypes', 'companies', 'engagements', 'followUps'] as const
 const SESSION_HOURS = 12
 const MAX_SESSIONS_PER_USER = 10
 /** Keeps a stolen account or a runaway client from filling the server's disk. */
@@ -148,6 +148,10 @@ workspaceRouter.post('/changes', requireAuth, workspaceWriteLimit, (req, res) =>
   const blocked: { collection: string; id: string; reason: string }[] = []
   const conflictOn = (row: RecordRow | undefined, collection: string, id: string) =>
     conflicts.push(row ? present(row) : { collection, id, deleted: true, updatedAt: now, updatedBy: '', rev: 0, data: null })
+  const readLive = (collection: string, id: string) => {
+    const found = readExisting.get(collection, id) as RecordRow | undefined
+    return found && found.deleted === 0 ? parseRecord(found.data) : null
+  }
   const isDeadLead = (leadId: string) => {
     const row = readExisting.get('dealLeads', leadId) as RecordRow | undefined
     return Boolean(row && row.deleted === 1)
@@ -169,8 +173,30 @@ workspaceRouter.post('/changes', requireAuth, workspaceWriteLimit, (req, res) =>
         conflictOn(row, change.collection, change.id)
         continue
       }
+      // A company that something still points at cannot be removed by a stale screen.
+      if (change.collection === 'companies' && change.data === null && existingLive) {
+        const used = companyDependencies(change.id, {
+          opportunities: liveRows('opportunities'),
+          contacts: liveRows('contacts'),
+          tasks: liveRows('tasks'),
+          engagements: liveRows('engagements'),
+          documents: liveRows('documents'),
+        })
+        if (used) {
+          blocked.push({ collection: change.collection, id: change.id, reason: 'This company still has linked deals, contacts, tasks, engagements or documents. Unlink them before deleting it.' })
+          conflictOn(row, change.collection, change.id)
+          continue
+        }
+      }
       let incoming = change.data
       if (incoming && change.collection === 'dealLeads') incoming = protectLeadIdentity(incoming, existingLive, subject)
+      // Company ↔ project links must stay consistent, whatever the screen sent.
+      const linkProblem = parsed.data.batchId ? null : companyLinkProblem(change.collection, incoming, existingLive, readLive)
+      if (linkProblem) {
+        blocked.push({ collection: change.collection, id: change.id, reason: linkProblem })
+        conflictOn(row, change.collection, change.id)
+        continue
+      }
       // A deal or task cannot pick up a lead that was deleted while this screen was open.
       if (incoming && (change.collection === 'opportunities' || change.collection === 'tasks')) {
         const dead = deadLeadReferences(change.collection, incoming, existingLive).filter(isDeadLead)

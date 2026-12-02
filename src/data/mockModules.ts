@@ -21,12 +21,18 @@ export interface ContactRecord {
   status: string
   lastContactDate: string | null
   notes: string
+  /** Company this person belongs to (canonical id). The free-text `company` stays for older records. */
+  companyId?: string | null
+  /** Manual Last Contact Date. Kept apart from the date derived from engagements so sync never overwrites it. */
+  lastContactOverride?: string | null
 }
 
 export interface TaskRecord {
   id: string
   priority: string
   action: string
+  /** Linked Company (required on create/edit). Older tasks may only have an opportunity. */
+  companyId?: string | null
   opportunityId: string | null
   projectName: string
   owner: string
@@ -108,6 +114,35 @@ export interface DocumentRecord {
    * can open it without the uploader sharing it by hand.
    */
   shareUrl?: string
+  /** Company-scope document (Company Profile > Documents). Opportunity documents use opportunityId. */
+  companyId?: string | null
+  /** Optional business dates. Never inferred from upload times. */
+  dueDate?: string | null
+  sentAt?: string | null
+  receivedAt?: string | null
+  executedAt?: string | null
+  modifiedAt?: string | null
+  modifiedBy?: string | null
+  replacedAt?: string | null
+  replacedBy?: string | null
+  /** Earlier files of this entry, oldest first. Kept on replace and remove. */
+  versions?: DocumentVersion[]
+}
+
+export interface DocumentVersion {
+  fileName: string
+  fileType?: string
+  fileSize?: number
+  storage?: 'none' | 'url' | 'local' | 'onedrive'
+  link?: string
+  webUrl?: string
+  driveItemId?: string
+  uploadedAt: string
+  uploadedBy: string
+  /** When and by whom this file stopped being the current one. */
+  endedAt: string
+  endedBy: string
+  endedReason: 'replaced' | 'removed'
 }
 
 export const CONTACT_CATEGORIES = [
