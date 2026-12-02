@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 import { useData } from '@/data/DataContext'
 import { IMPORT_COLLECTIONS, type ImportPreview, type ImportResult } from '@/lib/safeImport'
 
-const LABEL: Record<string, string> = { opportunities: 'Opportunities', tasks: 'Tasks', documents: 'Documents', contacts: 'Contacts', dealLeads: 'Deal Leads' }
+const LABEL: Record<string, string> = { companies: 'Companies', opportunities: 'Opportunities', tasks: 'Tasks', documents: 'Documents', contacts: 'Contacts', dealLeads: 'Deal Leads', engagements: 'Engagements & saved emails', followUps: 'AI follow-ups', myMeetings: 'Your Meeting History' }
 
 /**
  * The only way a backup file reaches live records. It shows what the file holds against what is
  * saved now, nothing happens until Import, and nothing is ever deleted by it.
  */
-export function ImportReview({ preview, shared, onClose, onDone }: { preview: ImportPreview; shared: boolean; onClose: () => void; onDone: (result: ImportResult) => void }) {
+export function ImportReview({ preview, shared, ownMeetings = [], saveMeeting, onClose, onDone }: { preview: ImportPreview; shared: boolean; ownMeetings?: { id: string }[]; saveMeeting?: (meeting: Record<string, unknown>) => unknown; onClose: () => void; onDone: (result: ImportResult) => void }) {
   const { applyImport } = useData()
   const [includeChanged, setIncludeChanged] = useState(false)
   const [includeDuplicates, setIncludeDuplicates] = useState(false)
@@ -27,7 +27,7 @@ export function ImportReview({ preview, shared, onClose, onDone }: { preview: Im
   const run = () => {
     setBusy(true)
     setError(null)
-    void applyImport(preview, { includeChanged, includeDuplicates })
+    void applyImport(preview, { includeChanged, includeDuplicates }, saveMeeting, ownMeetings)
       .then(onDone)
       .catch((err: unknown) => setError(err instanceof Error ? `Nothing further was imported. ${err.message}` : 'The import did not finish.'))
       .finally(() => setBusy(false))
@@ -71,7 +71,24 @@ export function ImportReview({ preview, shared, onClose, onDone }: { preview: Im
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-sm text-ink">New records are added. Identical ones are skipped.</p>
+        <p className="mt-3 text-sm text-ink">New records are added in a safe order (companies first, then the records that link to them). Identical ones are skipped.</p>
+        {preview.files.length > 0 && <p className="mt-1 text-xs text-ink-muted">{preview.files.length} stored file{preview.files.length === 1 ? '' : 's'} in this backup are restored with the records that use them.</p>}
+        {(preview.manifest?.files.external.length ?? 0) > 0 && <p className="mt-1 text-xs text-ink-muted">{preview.manifest!.files.external.length} document{preview.manifest!.files.external.length === 1 ? ' is' : 's are'} only a OneDrive/SharePoint or web link: the link comes back, not the file.</p>}
+        {preview.notes.map((n) => (
+          <p key={n} className="mt-1 text-xs text-ink-muted">{n}</p>
+        ))}
+        {preview.broken.length > 0 && (
+          <details className="mt-2 rounded-lg border border-attention-border bg-attention-bg px-3 py-2 text-xs text-attention" data-testid="import-broken">
+            <summary className="cursor-pointer font-semibold">{preview.broken.length} record{preview.broken.length === 1 ? '' : 's'} cannot be restored and will be left out</summary>
+            <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-5">
+              {preview.broken.map((b) => (
+                <li key={`${b.collection}-${b.id}`}>
+                  {LABEL[b.collection] ?? b.collection}: {b.label} — {b.reason}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {counts.changed > 0 && (
           <label className="mt-2 flex items-start gap-2 text-sm text-ink">
             <input type="checkbox" className="mt-0.5" data-testid="import-include-changed" checked={includeChanged} onChange={(e) => setIncludeChanged(e.target.checked)} />

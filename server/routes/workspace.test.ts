@@ -326,3 +326,49 @@ describe('company links', () => {
     expect(ok.applied).toHaveLength(1)
   })
 })
+
+describe('full backup and export data', () => {
+  it('exports shared records and files with a manifest, plus only the caller\'s own private meetings', async () => {
+    const owner = session('oid-backup-a', 'Backup A')
+    const other = session('oid-backup-b', 'Backup B')
+    await send(owner, [
+      { collection: 'companies', id: 'co-bk', data: { name: 'Backup Co', status: 'Active' }, baseRev: 0 },
+      { collection: 'opportunities', id: 'opp-bk', data: { projectName: 'Backup Deal', nwp: 5, companyLinks: [{ companyId: 'co-bk', role: 'Acquisition Target' }] }, baseRev: 0 },
+      { collection: 'engagements', id: 'eng-bk', data: { companyId: 'co-bk', type: 'Email', title: 'Saved thread', source: { kind: 'email' } }, baseRev: 0 },
+      { collection: 'documents', id: 'doc-bk', data: { name: 'Link only', companyId: 'co-bk', storage: 'onedrive' }, baseRev: 0 },
+    ])
+    await api(owner, '/files/doc-bk-file', { method: 'PUT', body: new Blob(['hello']), headers: { 'content-type': 'text/plain', 'x-file-name': 'hello.txt' } })
+    await putMeeting(owner, 'mine-1', { subject: 'My private meeting' })
+    await putMeeting(other, 'theirs-1', { subject: 'Someone else private' })
+
+    const res = await api(owner, '/backup')
+    expect(res.status).toBe(200)
+    const backup = await res.json()
+    expect(backup).toMatchObject({ format: 'newport-crm-backup', schemaVersion: 3 })
+    expect(backup.collections.companies.find((c: { id: string }) => c.id === 'co-bk')).toMatchObject({ name: 'Backup Co' })
+    expect(backup.collections.opportunities.find((o: { id: string }) => o.id === 'opp-bk').companyLinks[0].companyId).toBe('co-bk')
+    expect(backup.manifest.counts.engagements).toBeGreaterThan(0)
+    expect(backup.files.find((f: { id: string }) => f.id === 'doc-bk-file')).toMatchObject({ name: 'hello.txt', base64: Buffer.from('hello').toString('base64') })
+    expect(backup.manifest.files.external.some((f: { id: string }) => f.id === 'doc-bk')).toBe(true)
+    expect(backup.myMeetings.map((m: { id: string }) => m.id)).toEqual(['mine-1'])
+    expect(JSON.stringify(backup)).not.toContain('Someone else private')
+    // No session tokens, token hashes or password hashes anywhere in the file.
+    expect(JSON.stringify(backup)).not.toMatch(/nwp_sess_|token_hash|password_hash/)
+    expect(backup.audit).toBeNull()
+  })
+
+  it('export data without files or private meetings; viewers cannot export; admins also get the audit trail', async () => {
+    const owner = session('oid-backup-c', 'Backup C')
+    await putMeeting(owner, 'mine-2', { subject: 'Private' })
+    const data = await (await api(owner, '/backup?files=0&private=0')).json()
+    expect(data.files).toEqual([])
+    expect(data.myMeetings).toEqual([])
+    const viewer = session('oid-view', 'Viewer', 'viewer')
+    expect((await api(viewer, '/backup')).status).toBe(403)
+    expect((await api(null, '/backup')).status).toBe(401)
+    const admin = session('oid-admin', 'Admin', 'admin')
+    const full = await (await api(admin, '/backup?files=0')).json()
+    expect(Array.isArray(full.audit)).toBe(true)
+    expect(full.audit.length).toBeGreaterThan(0)
+  })
+})

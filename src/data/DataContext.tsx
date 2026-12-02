@@ -36,11 +36,11 @@ import {
 import { calendarOwnerKey } from '@/lib/meetingCalendar'
 import { CRM_MEETINGS_CHANGED, syncPrivateMeetings } from '@/lib/privateMeetingSync'
 import { displayValue, fieldLabel, mergeRecord, recordLabel } from '@/lib/recordMerge'
-import { compareImport, type ImportOptions, type ImportPreview, type ImportResult } from '@/lib/safeImport'
+import { compareImport, selectImportRows, type Current, type ImportOptions, type ImportPreview, type ImportResult } from '@/lib/safeImport'
+import { base64ToBlob, fileKeysOf, meetingsForImporter, FULL_BACKUP_FORMAT, FULL_BACKUP_SCHEMA, fullBackupFilename, parseBackupFile, type BackupFile, type BackupManifest } from '@/lib/fullBackup'
 import { DOCUMENT_TYPES_CHANGED, saveCustomTypes, storedCustomTypes } from '@/lib/documentTypes'
 import { RESOURCE_CHANGED, type ResourceChangedDetail } from '@/hooks/useResource'
-import { LeadInUseError } from '@/lib/workspaceSync'
-import type { DemoResetPlan } from '@/lib/demoReset'
+import { fetchWorkspaceBackup, LeadInUseError } from '@/lib/workspaceSync'
 import {
   mockContacts,
   mockDocuments,
@@ -56,7 +56,6 @@ import {
   DATABASE_FILE_ERROR,
   downloadPortableDatabase,
   fetchSeedSnapshot,
-  parsePortableDatabase,
   applySchemaMigrations,
   persistMigratedDatabase,
   sameRecordIds,
@@ -127,12 +126,12 @@ interface DataContextValue {
   deleteDocument: (id: string) => Promise<void>
   downloadDatabase: () => void
   /** Compares a backup file with the current records. Changes nothing. */
-  previewImport: (file: Blob) => Promise<{ error: string } | { preview: ImportPreview }>
+  previewImport: (file: Blob, ownMeetings?: { id: string }[]) => Promise<{ error: string } | { preview: ImportPreview }>
   /** Adds what was reviewed. Records already saved are only replaced when asked, and never deleted. */
-  applyImport: (preview: ImportPreview, options: ImportOptions) => Promise<ImportResult>
+  applyImport: (preview: ImportPreview, options: ImportOptions, saveMeeting?: (meeting: Record<string, unknown>) => Promise<unknown> | unknown, ownMeetings?: { id: string }[]) => Promise<ImportResult>
   undoLastImport: () => Promise<{ removed: number; kept: number }>
-  /** Writes a previewed demo-only reset (see lib/demoReset). Only the records named in the plan change. */
-  applyDemoReset: (plan: DemoResetPlan) => Promise<{ applied: number; skipped: number; blocked: string[] }>
+  /** Full Backup: one file with every record this account may back up, files and own meetings. */
+  downloadFullBackup: (ownMeetings: Record<string, unknown>[]) => Promise<{ fileName: string; manifest: BackupManifest | null }>
   lastImport: () => LastImport | null
   /** The copy of this browser's data taken before it joined the shared workspace. */
   localBackup: () => Promise<Blob | null>
@@ -1463,31 +1462,111 @@ export function DataProvider({ children }: { children: ReactNode }) {
     )
   }, [owner])
 
-  const currentRecords = () => ({
+  const currentRecords = (ownMeetings: { id: string }[] = []): Current => ({
+    companies: loadOwnedCollection<{ id: string }>('companies', owner, []),
     opportunities: oppsRef.current as unknown as { id: string }[],
     tasks: tasksRef.current as unknown as { id: string }[],
     documents: docsRef.current as unknown as { id: string }[],
     contacts: loadOwnedCollection<ContactRecord>('contacts', owner, []) as unknown as { id: string }[],
     dealLeads: loadRoster(owner) as { id: string }[],
+    engagements: loadOwnedCollection<{ id: string }>('engagements', owner, []),
+    followUps: loadOwnedCollection<{ id: string }>('followUps', owner, []),
+    myMeetings: ownMeetings,
   })
 
-  const previewImport = useCallback(async (file: Blob) => {
+  const downloadFullBackup = useCallback(async (ownMeetings: Record<string, unknown>[]) => {
+    const now = new Date()
+    let backup: Record<string, unknown>
+    if (sharedRef.current) {
+      // The server builds it, so the role check and the "own meetings only" rule are enforced there.
+      await queuePush().catch(() => undefined)
+      backup = (await fetchWorkspaceBackup({ files: true, privateMeetings: true })) as Record<string, unknown>
+    } else {
+      const collections: Record<string, unknown[]> = {
+        opportunities: oppsRef.current,
+        tasks: tasksRef.current,
+        documents: docsRef.current,
+        activity: activityRef.current,
+        contacts: loadOwnedCollection('contacts', owner, []),
+        dealLeads: loadRoster(owner),
+        companies: loadOwnedCollection('companies', owner, []),
+        engagements: loadOwnedCollection('engagements', owner, []),
+        followUps: loadOwnedCollection('followUps', owner, []),
+      }
+      const files: BackupFile[] = []
+      const missing: { id: string; name: string; size: number; reason: string }[] = []
+      for (const name of ['documents', 'engagements'] as const) {
+        for (const row of collections[name] as Record<string, unknown>[]) {
+          for (const key of fileKeysOf(name, row)) {
+            if (files.some((f) => f.id === key)) continue
+            const blob = await getDocumentBlob(owner, key).catch(() => null)
+            if (!blob) continue
+            const buffer = new Uint8Array(await blob.arrayBuffer())
+            let bin = ''
+            for (let i = 0; i < buffer.length; i += 0x8000) bin += String.fromCharCode(...buffer.subarray(i, i + 0x8000))
+            files.push({ id: key, name: (blob as File).name || key, contentType: blob.type || 'application/octet-stream', size: blob.size, base64: btoa(bin) })
+          }
+        }
+      }
+      backup = {
+        format: FULL_BACKUP_FORMAT,
+        schemaVersion: FULL_BACKUP_SCHEMA,
+        exportedAt: now.toISOString(),
+        exportedBy: { name: user?.name ?? 'Newport user', email: user?.email ?? null, role: 'local' },
+        collections,
+        files,
+        myMeetings: ownMeetings,
+        audit: null,
+        manifest: {
+          counts: Object.fromEntries(Object.entries(collections).map(([k, v]) => [k, v.length])),
+          files: { included: files.length, includedBytes: files.reduce((n, f) => n + f.size, 0), omitted: missing, external: (docsRef.current as unknown as Record<string, unknown>[]).filter((d) => d.storage === 'onedrive' || d.storage === 'url').map((d) => ({ collection: 'documents', id: String(d.id), name: String(d.fileName || d.name || d.id), kind: d.storage === 'onedrive' ? 'OneDrive / SharePoint link (file not in the CRM store)' : 'Link only' })) },
+          myMeetings: `${ownMeetings.length} of your own Meeting History entries saved in this browser.`,
+          audit: 'Audit trail not included (no shared server).',
+          excluded: ['Sessions, tokens and passwords', 'Outlook mailbox, drafts and calendar events'],
+        },
+      }
+    }
+    const fileName = fullBackupFilename(now)
+    const blob = new Blob([`${JSON.stringify(backup, null, 2)}\n`], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    return { fileName, manifest: (backup.manifest as BackupManifest | undefined) ?? null }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner, user])
+
+  const previewImport = useCallback(async (file: Blob, ownMeetings: { id: string }[] = []) => {
     let raw = ''
     try {
       raw = await file.text()
     } catch {
       return { error: DATABASE_FILE_ERROR }
     }
-    const parsed = parsePortableDatabase(raw)
+    const parsed = parseBackupFile(raw)
     if (!parsed.ok) return { error: parsed.error }
-    const database = applySchemaMigrations(parsed.database)
-    return { preview: compareImport(database, currentRecords(), (file as File).name || 'backup file') }
+    const migrated = applySchemaMigrations(parsed.database)
+    const own = meetingsForImporter(parsed.database, user?.email, !sharedRef.current)
+    const database = { ...parsed.database, opportunities: migrated.opportunities, tasks: migrated.tasks, myMeetings: own.meetings, notes: own.note ? [...parsed.database.notes, own.note] : parsed.database.notes }
+    return { preview: compareImport(database, currentRecords(ownMeetings), (file as File).name || 'backup file') }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner])
+  }, [owner, user])
 
-  const applyImport = useCallback(async (preview: ImportPreview, options: ImportOptions): Promise<ImportResult> => {
-    const rows = preview.rows.filter((row) => row.kind === 'new' || (options.includeChanged && row.kind === 'changed') || (options.includeDuplicates && row.kind === 'duplicate'))
+  const applyImport = useCallback(async (preview: ImportPreview, options: ImportOptions, saveMeeting?: (meeting: Record<string, unknown>) => Promise<unknown> | unknown, ownMeetings: { id: string }[] = []): Promise<ImportResult> => {
+    const { rows: selected, skipped } = selectImportRows(preview, options, currentRecords(ownMeetings))
+    const meetingRows = selected.filter((row) => row.collection === 'myMeetings')
+    const rows = selected.filter((row) => row.collection !== 'myMeetings')
     const batchId = `import_${Date.now()}`
+    // Own private meetings go back to this person's account only.
+    for (const row of meetingRows) if (saveMeeting) await saveMeeting(row.data)
+    const filesFor = (applied: { collection: string; id: string }[]) => {
+      const keys = new Set(applied.flatMap((row) => fileKeysOf(row.collection, (rows.find((r) => r.collection === row.collection && r.id === row.id)?.data ?? {}) as Record<string, unknown>)))
+      return preview.files.filter((file) => keys.has(file.id))
+    }
     if (!sharedRef.current) {
       // No shared server: the same review, applied to this browser's copy only.
       const byCollection = (name: string) => rows.filter((row) => row.collection === name)
@@ -1495,14 +1574,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const incoming = new Map(byCollection(name).map((row) => [row.id, row.data as unknown as T]))
         return [...list.map((row) => incoming.get(row.id) ?? row), ...[...incoming.values()].filter((row) => !list.some((old) => old.id === row.id))]
       }
-      persistTasks(merge(tasksRef.current, 'tasks'))
-      persistOpps(decorateOpportunities(merge(oppsRef.current, 'opportunities'), tasksRef.current))
+      const nextTasks = merge(tasksRef.current, 'tasks')
+      persistTasks(nextTasks)
+      persistOpps(decorateOpportunities(merge(oppsRef.current, 'opportunities'), nextTasks))
       persistDocs(merge(docsRef.current, 'documents'))
-      saveOwnedCollection('contacts', owner, merge(loadOwnedCollection<ContactRecord>('contacts', owner, []), 'contacts'))
+      for (const name of ['contacts', ...COMPANY_COLLECTIONS] as const) {
+        const items = merge(loadOwnedCollection<{ id: string }>(name, owner, []), name)
+        saveOwnedCollection(name, owner, items)
+        window.dispatchEvent(new CustomEvent(RESOURCE_CHANGED, { detail: { resource: name, owner, source: -1, items } satisfies ResourceChangedDetail }))
+      }
       const leads = merge(loadRoster(owner), 'dealLeads')
       saveOwnedCollection(DEAL_LEADS_RESOURCE, owner, leads)
       setRoster(leads)
-      return { added: rows.filter((row) => row.kind !== 'changed').length, replaced: rows.filter((row) => row.kind === 'changed').length, keptDeleted: 0, failed: [] }
+      let filesRestored = 0
+      for (const file of filesFor(rows)) {
+        await putDocumentBlob(owner, file.id, new File([base64ToBlob(file)], file.name, { type: file.contentType }))
+        filesRestored += 1
+      }
+      return { added: rows.filter((row) => row.kind !== 'changed').length + meetingRows.length, replaced: rows.filter((row) => row.kind === 'changed').length, keptDeleted: 0, failed: [], skipped: skipped.length, filesRestored }
     }
     const changes: WorkspaceChange[] = rows.map((row) => ({
       collection: row.collection as WorkspaceCollection,
@@ -1511,10 +1600,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
       baseRev: revRef.current.get(`${row.collection}/${row.id}`) ?? 0,
     }))
     const result = await pushWorkspaceChanges(changes, batchId)
-    // Files held only in this browser go up with their records.
     const failed: string[] = []
+    // File contents from the backup go to the shared store with their records.
+    let filesRestored = 0
+    for (const file of filesFor(result.applied)) {
+      await uploadWorkspaceFile(file.id, base64ToBlob(file), file.name)
+        .then(() => {
+          filesRestored += 1
+        })
+        .catch(() => failed.push(file.id))
+    }
+    // Files held only in this browser go up with their records (older backups had no file contents).
     for (const applied of result.applied) {
-      if (applied.collection !== 'documents') continue
+      if (applied.collection !== 'documents' || preview.files.some((f) => f.id === applied.id)) continue
       const blob = await getDocumentBlob(owner, applied.id).catch(() => null)
       if (blob) await uploadWorkspaceFile(applied.id, blob, (blob as File).name || applied.id).catch(() => failed.push(applied.id))
     }
@@ -1527,64 +1625,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
     sinceRef.current = pulled.serverTime
     applyShared(pulled.records, false)
     return {
-      added: added.length,
+      added: added.length + meetingRows.length,
       replaced: result.applied.length - added.length,
       keptDeleted: result.conflicts.filter((row) => row.deleted).length,
-      failed: [...failed, ...result.conflicts.filter((row) => !row.deleted).map((row) => row.id)],
+      failed: [...failed, ...result.conflicts.filter((row) => !row.deleted).map((row) => row.id), ...result.blocked.map((row) => row.id)],
+      skipped: skipped.length,
+      filesRestored,
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner])
-
-  const applyDemoReset = useCallback(async (plan: DemoResetPlan) => {
-    const upserts: [WorkspaceCollection, { id: string }[]][] = [
-      ['companies', plan.upsert.companies],
-      ['opportunities', plan.upsert.opportunities],
-      ['contacts', plan.upsert.contacts],
-      ['tasks', plan.upsert.tasks],
-      ['engagements', plan.upsert.engagements ?? []],
-    ]
-    // Dependents go first and companies last, so a company is only removed once nothing points at it.
-    const removals: [WorkspaceCollection, string[]][] = [
-      ['tasks', plan.remove.tasks],
-      ['followUps', plan.remove.followUps],
-      ['engagements', plan.remove.engagements],
-      ['documents', plan.remove.documents],
-      ['contacts', plan.remove.contacts],
-      ['opportunities', plan.remove.opportunities],
-      ['companies', plan.remove.companies],
-    ]
-    if (!sharedRef.current) {
-      const apply = <T extends { id: string }>(list: T[], collection: string): T[] => {
-        const incoming = (upserts.find(([name]) => name === collection)?.[1] ?? []) as T[]
-        const gone = new Set(removals.find(([name]) => name === collection)?.[1] ?? [])
-        const byId = new Map(incoming.map((row) => [row.id, row]))
-        const kept = list.filter((row) => !gone.has(row.id)).map((row) => byId.get(row.id) ?? row)
-        return [...kept, ...incoming.filter((row) => !list.some((old) => old.id === row.id))]
-      }
-      const nextTasks = apply(tasksRef.current, 'tasks')
-      persistTasks(nextTasks)
-      persistOpps(decorateOpportunities(apply(oppsRef.current, 'opportunities'), nextTasks))
-      persistDocs(apply(docsRef.current, 'documents'))
-      for (const name of ['contacts', ...COMPANY_COLLECTIONS] as const) {
-        const items = apply(loadOwnedCollection<{ id: string }>(name, owner, []), name)
-        saveOwnedCollection(name, owner, items)
-        window.dispatchEvent(new CustomEvent(RESOURCE_CHANGED, { detail: { resource: name, owner, source: -1, items } satisfies ResourceChangedDetail }))
-      }
-      const total = upserts.reduce((n, [, rows]) => n + rows.length, 0) + removals.reduce((n, [, ids]) => n + ids.length, 0)
-      return { applied: total, skipped: 0, blocked: [] }
-    }
-    // Anything still waiting to upload goes first, so the revisions below are current.
-    await queuePush().catch(() => undefined)
-    const baseRev = (collection: string, id: string) => revRef.current.get(`${collection}/${id}`) ?? 0
-    const changes: WorkspaceChange[] = [
-      ...upserts.flatMap(([collection, rows]) => rows.map((row) => ({ collection, id: row.id, data: row as unknown as Record<string, unknown>, baseRev: baseRev(collection, row.id) }))),
-      ...removals.flatMap(([collection, ids]) => ids.map((id) => ({ collection, id, data: null, baseRev: baseRev(collection, id) }))),
-    ]
-    const result = await pushWorkspaceChanges(changes, `demo_reset_${Date.now()}`)
-    const pulled = await pullWorkspace(sinceRef.current)
-    sinceRef.current = pulled.serverTime
-    applyShared(pulled.records, false)
-    return { applied: result.applied.length, skipped: result.conflicts.length, blocked: result.blocked.map((row) => row.reason) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner])
 
@@ -1767,7 +1814,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       previewImport,
       applyImport,
       undoLastImport,
-      applyDemoReset,
+      downloadFullBackup,
       lastImport,
       localBackup,
       confirmSaved,
@@ -1796,7 +1843,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       previewImport,
       applyImport,
       undoLastImport,
-      applyDemoReset,
+      downloadFullBackup,
       lastImport,
       localBackup,
       confirmSaved,
