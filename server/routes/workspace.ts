@@ -7,6 +7,7 @@ import { changedFields, companyDependencies, companyLinkProblem, companyRecordPr
 import { accessPolicy, isAllowed, verifyMicrosoftIdToken } from '../services/microsoftToken.ts'
 import { SummaryUnavailable, meetingSummaryProvider, summarizeTranscript } from '../services/meetingSummary.ts'
 import { geminiModel, geminiReachability, geminiSelfTest } from '../services/gemini.ts'
+import { buildBackup, canExport } from '../services/backupExport.ts'
 
 /**
  * Shared company workspace: every approved Newport user reads and writes the same records.
@@ -454,6 +455,19 @@ workspaceRouter.delete('/files/:docId', requireAuth, (req, res) => {
   db.prepare(`DELETE FROM workspace_files WHERE doc_id = ?`).run(id.data)
   writeAudit(req.auth?.userId ?? null, req.auth?.userName ?? 'Newport user', 'workspace.file_delete', 'document', id.data, 'File removed', req)
   res.json({ ok: true })
+})
+
+// ── Full backup and Excel export data ───────────────────────────────────────
+// One server-built snapshot. Viewers cannot export; private meetings are only ever the caller's own.
+workspaceRouter.get('/backup', requireAuth, (req, res) => {
+  if (!canExport(req.auth?.role)) return res.status(403).json({ error: 'Your account can view records but cannot export them. Ask an administrator.' })
+  const files = req.query.files !== '0'
+  const privateMeetings = req.query.private !== '0'
+  const email = (db.prepare(`SELECT email FROM users WHERE id = ?`).get(req.auth?.userId ?? '') as { email: string } | undefined)?.email ?? null
+  const backup = buildBackup(db, { role: req.auth?.role ?? 'partner', userName: req.auth?.userName ?? 'Newport user', email, subject: ownerOf(req) }, { files, privateMeetings, collections: WORKSPACE_COLLECTIONS })
+  writeAudit(req.auth?.userId ?? null, req.auth?.userName ?? 'Newport user', files ? 'workspace.backup_download' : 'workspace.export_data', 'workspace', null, `${Object.values(backup.manifest.counts).reduce((n, c) => n + c, 0)} records, ${backup.files.length} files`, req)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json(backup)
 })
 
 // ── Meeting summaries (off unless an administrator enables them) ────────────

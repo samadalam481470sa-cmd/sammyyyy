@@ -407,3 +407,14 @@ export async function workspaceMeetingSummary(transcript: string): Promise<Meeti
   })
   return (await res.json()) as MeetingSummaryResponse
 }
+
+/**
+ * Server-built snapshot (GET /api/workspace/backup). The server checks the role (viewers cannot
+ * export) and only ever adds the caller's own private meetings.
+ * files=false and privateMeetings=false give the shared records only (used by Excel Export).
+ */
+export async function fetchWorkspaceBackup(options: { files: boolean; privateMeetings: boolean }): Promise<unknown> {
+  const query = new URLSearchParams({ files: options.files ? '1' : '0', private: options.privateMeetings ? '1' : '0' })
+  const res = await request(`/backup?${query.toString()}`)
+  return res.json()
+}

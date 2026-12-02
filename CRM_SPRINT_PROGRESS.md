@@ -1,3 +1,20 @@
+# Settings, Full Backup & Excel Export sprint (Dec 2026)
+
+Branch `sprint/dec-2026-settings-backup` (from merged PR #15). No data was changed.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Settings: removed Old Sample Contacts / Demo Data / Company Links cards (+ their one-time code); compact 2-column layout; one page scroll | DONE |
+| 2 | Download Full Backup: server-built `GET /api/workspace/backup` (`server/services/backupExport.ts`), viewers 403, own private meetings only, audit for admins, files as base64 up to 200 MB with an honest manifest | DONE |
+| 3 | Import a Backup restores companies, engagements, follow-ups, own meetings and files; reference checks; parents-first order; children of skipped parents skipped | DONE |
+| 4 | Excel Import & Export card; Export Excel dialog (`lib/excelExport.ts`, `ExcelExportDialog.tsx`) | DONE |
+| 5 | Session / backup copy updated (shared vs private) | DONE |
+| 6 | Tests: server backup auth/privacy, backup parse + round trip + partial import, Excel selection/filters/formula safety/workbook | DONE |
+
+Gaps found before this sprint: the old download was built from the browser copy with no files or manifest; `parsePortableDatabase` dropped companies/engagements/followUps; `IMPORT_COLLECTIONS` covered only opportunities, tasks, documents, contacts and deal leads.
+
+---
+
 # Polish sprint (Dec 2026): counts, email thread, sidebar, old contacts, Relationships cards
 
 Branch `sprint/dec-2026-polish` (from merged PR #14).
