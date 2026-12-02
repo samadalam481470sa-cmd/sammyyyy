@@ -14,10 +14,14 @@ import { isHistoryTask, isPausedTask } from '@/lib/taskLifecycle'
 import { taskOwnerOptions } from '@/lib/dealLeads'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { forwardRef, useCallback, useImperativeHandle, useRef, type ReactNode } from 'react'
+import { useCompanies } from '@/hooks/useCompanyData'
+import { companyLinks, opportunityHasCompany, targetCompanyId } from '@/lib/companies'
+import type { Opportunity } from '@/types'
 
 export type TaskDraft = {
   action: string
   priority: string
+  companyId: string | null
   opportunityId: string | null
   ownerId: string | null
   dueDate: string
@@ -29,6 +33,7 @@ export function emptyTaskDraft(): TaskDraft {
   return {
     action: '',
     priority: 'B',
+    companyId: null,
     opportunityId: null,
     ownerId: null,
     dueDate: '',
@@ -37,10 +42,12 @@ export function emptyTaskDraft(): TaskDraft {
   }
 }
 
-export function snapshotTask(task: TaskRecord): TaskDraft {
+/** Older tasks have only a project: their company is the project's target company when that is clear. */
+export function snapshotTask(task: TaskRecord, opportunities: readonly Opportunity[] = []): TaskDraft {
   return {
     action: task.action ?? '',
     priority: task.priority ?? 'B',
+    companyId: task.companyId ?? (task.opportunityId ? targetCompanyId(opportunities.find((o) => o.id === task.opportunityId)) : null),
     opportunityId: task.opportunityId,
     ownerId: task.ownerId ?? null,
     dueDate: task.dueDate ?? '',
@@ -60,17 +67,27 @@ interface TaskEditorProps {
   footerExtra?: ReactNode
   /** Timing stated in a meeting transcript, shown as a suggestion beside the due date. */
   dueHint?: string
+  /** Company Profile: the company is fixed; projects are that company's only. */
+  lockCompanyId?: string
+  /** Opportunity Profile: the project is fixed; the company must be one of the deal's companies. */
+  lockOpportunityId?: string
 }
 
 export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
-  function TaskEditor({ mode, task, draftSeed, onClose, onSaved, onDeleted, footerExtra, dueHint }, ref) {
+  function TaskEditor({ mode, task, draftSeed, onClose, onSaved, onDeleted, footerExtra, dueHint, lockCompanyId, lockOpportunityId }, ref) {
     const { opportunities, dealLeads, saveTask, createTask, deleteTask, restoreTask } = useData()
+    const companiesApi = useCompanies()
+    const seeded = (seed: TaskDraft): TaskDraft => {
+      const opportunityId = lockOpportunityId ?? seed.opportunityId
+      const companyId = lockCompanyId ?? seed.companyId ?? (opportunityId ? targetCompanyId(opportunities.find((o) => o.id === opportunityId)) : null)
+      return { ...seed, opportunityId, companyId }
+    }
     const guard = useEditorGuard()
     const [draft, setDraft] = useState<TaskDraft>(
-      () => draftSeed ?? (task ? snapshotTask(task) : emptyTaskDraft()),
+      () => (draftSeed ? seeded(draftSeed) : task ? snapshotTask(task, opportunities) : seeded(emptyTaskDraft())),
     )
     const [saved, setSaved] = useState<TaskDraft>(
-      () => draftSeed ?? (task ? snapshotTask(task) : emptyTaskDraft()),
+      () => (draftSeed ? seeded(draftSeed) : task ? snapshotTask(task, opportunities) : seeded(emptyTaskDraft())),
     )
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -82,7 +99,7 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
     const savingRef = useRef(false)
 
     useEffect(() => {
-      const next = draftSeed ?? (task ? snapshotTask(task) : emptyTaskDraft())
+      const next = draftSeed ? seeded(draftSeed) : task ? snapshotTask(task, opportunities) : seeded(emptyTaskDraft())
       setDraft(next)
       setSaved(next)
       setError(null)
@@ -94,10 +111,11 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
     const [showErrors, setShowErrors] = useState(false)
     const problems = {
       action: draft.action.trim() ? null : 'Enter the action.',
-      project: mode === 'draft' && !opportunities.some((o) => o.id === draft.opportunityId) ? 'Choose the linked project. Every new task belongs to a project.' : null,
+      company: draft.companyId && companiesApi.items.some((c) => c.id === draft.companyId) ? null : 'Choose the Linked Company. Every task belongs to a company.',
+      project: draft.opportunityId && draft.companyId && !opportunityHasCompany(opportunities.find((o) => o.id === draft.opportunityId), draft.companyId) ? 'The linked project must belong to the selected company.' : null,
       due: mode === 'draft' && !draft.dueDate ? 'Choose a due date.' : null,
     }
-    const valid = !problems.action && !problems.project && !problems.due
+    const valid = !problems.action && !problems.company && !problems.project && !problems.due
     const canSave = dirty && !saving
 
     const requestLeave = useCallback(
@@ -118,15 +136,27 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
       return () => guard?.register(null)
     }, [dirty, requestLeave, guard])
 
+    // Projects of the chosen company only, so a task can never cross companies.
     const projectOptions = useMemo(
       () =>
-        opportunities.map((o) => ({
-          id: o.id,
-          label: o.projectName,
-          detail: `${dealIdFromOpportunity(o)} · ${o.entityName}`,
-        })),
-      [opportunities],
+        opportunities
+          .filter((o) => draft.companyId != null && opportunityHasCompany(o, draft.companyId))
+          .map((o) => ({
+            id: o.id,
+            label: o.projectName,
+            detail: `${dealIdFromOpportunity(o)} · ${o.entityName}`,
+          })),
+      [opportunities, draft.companyId],
     )
+    const lockedOpp = lockOpportunityId ? (opportunities.find((o) => o.id === lockOpportunityId) ?? null) : null
+    const companyOptions = useMemo(() => {
+      const allowed = lockedOpp ? new Set(companyLinks(lockedOpp).map((link) => link.companyId)) : null
+      return [...companiesApi.items]
+        .filter((c) => !allowed || allowed.has(c.id))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((c) => ({ id: c.id, label: c.name, detail: c.organizationType || undefined }))
+    }, [companiesApi.items, lockedOpp])
+    const companyName = companiesApi.items.find((c) => c.id === draft.companyId)?.name ?? null
     // New owners come from Active Deal Leads only. An old owner stays visible until someone changes it.
     const ownerOptions = useMemo(() => taskOwnerOptions(dealLeads, task ?? null), [dealLeads, task])
     const legacyOwnerValue = !draft.ownerId && task?.owner?.trim() ? `legacy:${task.owner.trim()}` : null
@@ -146,6 +176,7 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
         const payload = {
           action: draft.action.trim(),
           priority: draft.priority,
+          companyId: draft.companyId,
           opportunityId: draft.opportunityId,
           ownerId: draft.ownerId,
           dueDate: draft.dueDate || null,
@@ -156,8 +187,8 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
           mode === 'draft' || !task
             ? await createTask(payload)
             : await saveTask(task.id, payload)
-        setSaved(snapshotTask(result))
-        setDraft(snapshotTask(result))
+        setSaved(snapshotTask(result, opportunities))
+        setDraft(snapshotTask(result, opportunities))
         setMessage(savedMessageLabel())
         onSaved?.(result)
         return true
@@ -203,7 +234,7 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
           <ModalHeader
             eyebrow="Unsaved draft"
             title="New Task"
-            subtitle={[linked?.projectName, linked?.entityName].filter(Boolean).join(' · ') || 'Link the task to a project'}
+            subtitle={[companyName, linked?.projectName].filter(Boolean).join(' · ') || 'Link the task to a company'}
             onClose={() => requestLeave(onClose)}
             closeLabel="Close task editor"
           />
@@ -211,7 +242,7 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
           <DrawerHeader
             eyebrow={linked ? `${dealIdFromOpportunity(linked)} · Task` : 'Task'}
             title={draft.action.trim() || 'Task'}
-            subtitle={[linked?.projectName, linked?.entityName].filter(Boolean).join(' · ') || 'No project linked'}
+            subtitle={[companyName, linked?.projectName].filter(Boolean).join(' · ') || 'No company linked'}
             onClose={() => requestLeave(onClose)}
             closeLabel="Close task editor"
           >
@@ -247,15 +278,47 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
             <input className={field} value={draft.action} onChange={(e) => setDraft((p) => ({ ...p, action: e.target.value }))} data-testid="task-action" />
             {showErrors && problems.action && <span className="mt-1 block text-xs font-medium tracking-normal text-attention normal-case" data-testid="task-action-error">{problems.action}</span>}
           </label>
-          <label className="block">
-            <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">{mode === 'draft' ? 'Linked Project *' : 'Project'}</span>
-            <SearchSelect value={draft.opportunityId} options={projectOptions} onChange={(id) => setDraft((p) => ({ ...p, opportunityId: id }))} placeholder="Search projects" emptyText="No matching projects" />
-            {showErrors && problems.project && <span className="mt-1 block text-xs font-medium tracking-normal text-attention normal-case" data-testid="task-project-error">{problems.project}</span>}
-          </label>
-          <label className="block">
-            <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">Company</span>
-            <input className={`${field} bg-canvas text-ink-muted`} value={linked?.entityName ?? 'Derived from the linked project'} readOnly />
-          </label>
+          <div className="block" data-testid="task-company">
+            <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">Linked Company *</span>
+            {lockCompanyId ? (
+              <p className={`${field} flex items-center bg-canvas text-ink-muted`}>{companyName ?? 'This company'}</p>
+            ) : (
+              <div className="mt-1.5">
+                <SearchSelect
+                  value={draft.companyId}
+                  options={companyOptions}
+                  onChange={(id) =>
+                    setDraft((p) => ({
+                      ...p,
+                      companyId: id,
+                      opportunityId: lockOpportunityId ?? (id && p.opportunityId && opportunityHasCompany(opportunities.find((o) => o.id === p.opportunityId), id) ? p.opportunityId : null),
+                    }))
+                  }
+                  placeholder="Search companies"
+                  emptyText={lockedOpp ? 'This deal has no linked company. Link one in its Overview first.' : 'No matching companies'}
+                />
+              </div>
+            )}
+            {showErrors && problems.company && <span className="mt-1 block text-xs font-medium text-attention" data-testid="task-company-error">{problems.company}</span>}
+          </div>
+          <div className="block">
+            <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">Linked Project</span>
+            {lockOpportunityId ? (
+              <p className={`${field} flex items-center bg-canvas text-ink-muted`}>{linked?.projectName ?? 'This project'}</p>
+            ) : (
+              <div className="mt-1.5">
+                <SearchSelect
+                  value={draft.opportunityId}
+                  options={projectOptions}
+                  onChange={(id) => setDraft((p) => ({ ...p, opportunityId: id }))}
+                  placeholder={draft.companyId ? 'Optional · search this company’s projects' : 'Choose a company first'}
+                  emptyText={draft.companyId ? 'This company has no linked projects' : 'Choose a company first'}
+                  disabled={!draft.companyId}
+                />
+              </div>
+            )}
+            {(showErrors || dirty) && problems.project && <span className="mt-1 block text-xs font-medium text-attention" data-testid="task-project-error">{problems.project}</span>}
+          </div>
           <label className="block">
             <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">Due Date{mode === 'draft' ? ' *' : ''}</span>
             <input type="date" className={field} value={draft.dueDate} onChange={(e) => setDraft((p) => ({ ...p, dueDate: e.target.value }))} data-testid="task-due" />
@@ -283,7 +346,7 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
         <div className="shrink-0 space-y-2 border-t border-border bg-surface px-5 py-3">
           {error && <p className="text-xs text-attention">{error}</p>}
           {message && <p className="text-xs text-success">{message}</p>}
-          {dirty && !valid && !showErrors && <p className="text-xs text-ink-muted">{mode === 'draft' ? 'Action, Linked Project and Due Date are required.' : 'Add an action to save this task.'}</p>}
+          {dirty && !valid && !showErrors && <p className="text-xs text-ink-muted">{mode === 'draft' ? 'Action, Linked Company and Due Date are required.' : problems.company ?? 'Add an action to save this task.'}</p>}
           <button
             type="button"
             data-testid="task-save"
@@ -304,7 +367,7 @@ export const TaskEditor = forwardRef<OpportunityEditorHandle, TaskEditorProps>(
                 setError(null)
                 void restoreTask(task.id)
                   .then((restored) => {
-                    const snap = snapshotTask(restored)
+                    const snap = snapshotTask(restored, opportunities)
                     setSaved(snap)
                     setDraft(snap)
                     setMessage('Restored to Open.')

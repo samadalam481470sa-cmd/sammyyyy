@@ -1233,6 +1233,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         id: `task_local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         priority: draft.priority ?? 'B',
         action: draft.action?.trim() || 'Untitled task',
+        companyId: draft.companyId ?? null,
         opportunityId: draft.opportunityId ?? null,
         projectName: linked?.projectName ?? draft.projectName ?? '',
         owner: ownerRow?.name ?? draft.owner ?? '',

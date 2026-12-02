@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { opportunityHasCompany } from '@/lib/companies'
 import { Check, Copy, Download, ExternalLink, FileText, Link2, Loader2, Pencil, Plus, RefreshCw, Upload, Video } from 'lucide-react'
 import { SearchSelect } from '@/components/shared/SearchSelect'
 import { MultiSearchSelect } from '@/components/shared/MultiSearchSelect'
@@ -160,9 +161,22 @@ export function MeetingDetailsBody({ ctl, compact = false }: { ctl: MeetingContr
       <MeetingLink key={current.id} ctl={ctl} />
 
       <div>
-        <span className={LABEL}>Linked Opportunity *</span>
+        <span className={LABEL}>Linked Company *</span>
+        <div className="mt-1" data-testid="meeting-company">
+          <SearchSelect
+            value={draft.companyId}
+            options={ctl.companyOptions}
+            onChange={(id) => setDraft((d) => ({ ...d, companyId: id, opportunityId: id && d.opportunityId && opportunityHasCompany(ctl.opportunities.find((o) => o.id === d.opportunityId), id) ? d.opportunityId : null }))}
+            placeholder="Search companies…"
+            emptyText="No matching company"
+          />
+        </div>
+        {ctl.companyAmbiguous && <p className="mt-1 text-[11px] text-attention">These contacts belong to different companies. Choose the company for this meeting.</p>}
+      </div>
+      <div>
+        <span className={LABEL}>Linked Project</span>
         <div className="mt-1" data-testid="meeting-opportunity">
-          <SearchSelect value={draft.opportunityId} options={ctl.oppOptions} onChange={(id) => setDraft((d) => ({ ...d, opportunityId: id }))} placeholder="Search projects…" emptyText="No matching project" />
+          <SearchSelect value={draft.opportunityId} options={ctl.oppOptions} onChange={(id) => setDraft((d) => ({ ...d, opportunityId: id }))} placeholder={draft.companyId ? 'Optional · search this company’s projects' : 'Choose a company first'} emptyText={draft.companyId ? 'This company has no linked projects' : 'Choose a company first'} disabled={!draft.companyId} />
         </div>
       </div>
 
@@ -246,7 +260,7 @@ export function MeetingDetailsBody({ ctl, compact = false }: { ctl: MeetingContr
 
 /** Save / status line used under the details. */
 export function MeetingSaveBar({ ctl, extra }: { ctl: MeetingController; extra?: ReactNode }) {
-  const canSave = Boolean(ctl.draft.opportunityId) && ctl.dirty && !ctl.busy
+  const canSave = Boolean(ctl.draft.companyId) && ctl.dirty && !ctl.busy
   return (
     <div className="shrink-0 space-y-1.5 border-t border-border bg-surface px-4 py-3">
       {ctl.error && <p className="text-xs text-attention" role="alert">{ctl.error}</p>}
@@ -263,7 +277,7 @@ export function MeetingSaveBar({ ctl, extra }: { ctl: MeetingController; extra?:
         </button>
         {extra}
       </div>
-      {!ctl.draft.opportunityId && <p className="text-[11px] text-ink-subtle">Link an opportunity to save this acquisition meeting to your history.</p>}
+      {!ctl.draft.companyId && <p className="text-[11px] text-ink-subtle">Choose the Linked Company to save this meeting to your history. Saved company meetings, with their notes, transcript and AI summary, are shared in that company’s Engagement.</p>}
     </div>
   )
 }
@@ -337,7 +351,7 @@ export function MeetingTranscriptPanel({ ctl, fill = true }: { ctl: MeetingContr
               {row.createdTaskId ? (
                 <span className="shrink-0 rounded bg-success-bg px-2 py-0.5 text-[11px] font-semibold text-success">Task created</span>
               ) : (
-                <button type="button" onClick={() => setTaskFrom(row)} disabled={!current.opportunityId} className={NAVY_BTN + ' shrink-0'} data-testid="create-task-from-action">
+                <button type="button" onClick={() => setTaskFrom(row)} disabled={!current.companyId} className={NAVY_BTN + ' shrink-0'} data-testid="create-task-from-action">
                   <Plus className="h-3.5 w-3.5" /> Create Task
                 </button>
               )}
@@ -352,10 +366,10 @@ export function MeetingTranscriptPanel({ ctl, fill = true }: { ctl: MeetingContr
     <div className="flex flex-col items-center gap-3 px-4 py-10 text-center" data-testid="no-transcript">
       <FileText className="h-8 w-8 text-ink-subtle" />
       <p className="max-w-xs text-sm text-ink-muted">No transcript uploaded. Upload a transcript to generate a summary and suggested follow-ups.</p>
-      <button type="button" onClick={() => fileRef.current?.click()} disabled={ctl.busy === 'upload' || !ctl.draft.opportunityId} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-50" data-testid="upload-transcript">
+      <button type="button" onClick={() => fileRef.current?.click()} disabled={ctl.busy === 'upload' || !ctl.draft.companyId} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-50" data-testid="upload-transcript">
         {ctl.busy === 'upload' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Upload Transcript
       </button>
-      <p className="text-[11px] text-ink-subtle">{ctl.draft.opportunityId ? '.txt, .vtt (Teams) or .docx · kept privately in this browser' : 'Link an opportunity first.'}</p>
+      <p className="text-[11px] text-ink-subtle">{ctl.draft.companyId ? '.txt, .vtt (Teams) or .docx · shared in the company’s Engagement once the meeting is saved' : 'Choose the Linked Company first.'}</p>
     </div>
   )
 
@@ -474,6 +488,7 @@ export function MeetingTranscriptPanel({ ctl, fill = true }: { ctl: MeetingContr
           taskFrom
             ? {
                 action: taskFrom.action,
+                companyId: current.companyId ?? null,
                 opportunityId: current.opportunityId,
                 ownerId: ownerFor(taskFrom.ownerHint),
                 notes: `Proposed in meeting “${meetingTitle(current)}” (${new Date(current.start).toLocaleDateString()}).${taskFrom.ownerHint ? ` Owner named in transcript: ${taskFrom.ownerHint}.` : ''}`,

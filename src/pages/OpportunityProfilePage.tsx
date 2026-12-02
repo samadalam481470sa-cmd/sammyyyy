@@ -546,14 +546,14 @@ export function OpportunityProfilePage() {
         {docOpen && <DocumentWorkspace ref={panel} opportunity={opportunity} initialSlot={docOpen.slot} initialDocumentId={docOpen.id} startCreating={docOpen.create} onClose={() => setDocOpen(null)} />}
       </SideDrawer>
       <SideDrawer open={Boolean(selectedTask)} onRequestClose={() => (panel.current ? panel.current.requestLeave(() => setTaskId(null)) : setTaskId(null))} label="Edit task" testId="profile-task-drawer">
-        {selectedTask && <TaskEditor ref={panel} mode="existing" task={selectedTask} onClose={() => setTaskId(null)} onDeleted={() => setTaskId(null)} />}
+        {selectedTask && <TaskEditor ref={panel} mode="existing" task={selectedTask} lockOpportunityId={opportunityId} onClose={() => setTaskId(null)} onDeleted={() => setTaskId(null)} />}
       </SideDrawer>
       <SideDrawer open={Boolean(selectedContact)} onRequestClose={() => (panel.current ? panel.current.requestLeave(() => setContactId(null)) : setContactId(null))} label="Edit contact" testId="profile-relationship-drawer">
         {selectedContact && <RelationshipEditor ref={panel} api={contactsApi} contact={selectedContact} onClose={() => setContactId(null)} onDeleted={() => setContactId(null)} />}
       </SideDrawer>
       <MeetingDrawer api={meetingsApi} meeting={myMeetings.find((m) => m.id === meetingId) ?? null} onClose={() => setMeetingId(null)} hideProfileLink />
       <AddMeetingDrawer open={addMeeting} onClose={() => setAddMeeting(false)} api={meetingsApi} seedOpportunityId={opportunityId} onSaved={(m) => setMeetingId(m.id)} />
-      <NewTaskDrawer open={newTask} onClose={() => setNewTask(false)} seed={{ opportunityId }} onCreated={(task) => setTaskId(task.id)} />
+      <NewTaskDrawer open={newTask} onClose={() => setNewTask(false)} lockOpportunityId={opportunityId} onCreated={(task) => setTaskId(task.id)} />
       <NewRelationshipDrawer open={newContact} api={contactsApi} seedProjectIds={[opportunityId]} seedCompanyId={targetCompanyId(opportunity)} onClose={() => setNewContact(false)} onCreated={(contact) => setContactId(contact.id)} />
     </div>
   )

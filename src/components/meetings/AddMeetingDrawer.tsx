@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react'
+import { useCompanies } from '@/hooks/useCompanyData'
+import { opportunityHasCompany, targetCompanyId } from '@/lib/companies'
+import { inferMeetingCompany } from '@/components/meetings/useMeetingController'
 import { ChevronDown, Loader2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthContext'
 import { useData } from '@/data/DataContext'
@@ -24,11 +27,14 @@ interface Props {
   onSaved: (meeting: CrmMeeting) => void
   /** Prefill the linked opportunity (from an Opportunity Profile). */
   seedOpportunityId?: string | null
+  /** Prefill the linked company. */
+  seedCompanyId?: string | null
 }
 
-function blank(seedOpportunityId: string | null = null) {
+function blank(seedOpportunityId: string | null = null, seedCompanyId: string | null = null) {
   return {
     title: '',
+    companyId: seedCompanyId,
     opportunityId: seedOpportunityId,
     contactIds: [] as string[],
     primaryContactId: null as string | null,
@@ -48,11 +54,13 @@ function blank(seedOpportunityId: string | null = null) {
  * It never creates or sends an Outlook event (that stays in Email > Calendar > New Event).
  * A transcript, if attached, is summarized right away by the existing Gemini service.
  */
-export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityId = null }: Props) {
+export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityId = null, seedCompanyId: seedCompanyProp = null }: Props) {
   const { user } = useAuth()
   const { opportunities } = useData()
+  const companiesApi = useCompanies()
+  const seedCompanyId = seedCompanyProp ?? (seedOpportunityId ? targetCompanyId(opportunities.find((o) => o.id === seedOpportunityId)) : null)
   const contactsApi = useResource<ContactRecord>('contacts', mockContacts)
-  const [form, setForm] = useState(() => blank(seedOpportunityId))
+  const [form, setForm] = useState(() => blank(seedOpportunityId, seedCompanyId))
   const [file, setFile] = useState<File | null>(null)
   const [more, setMore] = useState(false)
   const [saving, setSaving] = useState<null | 'saving' | 'summarizing'>(null)
@@ -62,7 +70,7 @@ export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityI
   if (open !== lastOpen) {
     setLastOpen(open)
     if (open) {
-      setForm(blank(seedOpportunityId))
+      setForm(blank(seedOpportunityId, seedCompanyId))
       setFile(null)
       setMore(false)
       setError(null)
@@ -70,15 +78,18 @@ export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityI
   }
   const zone = userZone()
 
-  const dirty = JSON.stringify(form) !== JSON.stringify(blank(seedOpportunityId)) || file != null
+  const dirty = JSON.stringify(form) !== JSON.stringify(blank(seedOpportunityId, seedCompanyId)) || file != null
   const oppOptions = useMemo(
     () =>
       [...opportunities]
-        .filter((o) => o.projectName.trim())
+        .filter((o) => o.projectName.trim() && form.companyId != null && opportunityHasCompany(o, form.companyId))
         .sort((a, b) => (a.projectNumber ?? 0) - (b.projectNumber ?? 0))
         .map((o) => ({ id: o.id, label: o.projectName })),
-    [opportunities],
+    [opportunities, form.companyId],
   )
+  const companyOptions = useMemo(() => [...companiesApi.items].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ id: c.id, label: c.name })), [companiesApi.items])
+  const inferred = inferMeetingCompany(form.contactIds, contactsApi.items, form.opportunityId, opportunities)
+  if (!form.companyId && inferred.companyId) setForm((f) => ({ ...f, companyId: inferred.companyId }))
   const contactOptions = useMemo(() => contactsApi.items.map((c) => ({ id: c.id, label: c.name, detail: [c.title, c.company].filter(Boolean).join(' · ') })), [contactsApi.items])
 
   const leave = () => {
@@ -108,7 +119,8 @@ export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityI
 
   const problem = (() => {
     if (!form.title.trim()) return 'Enter the meeting title.'
-    if (!form.opportunityId) return 'Choose the linked opportunity. Only acquisition meetings are kept in history.'
+    if (!form.companyId) return inferred.ambiguous ? 'These contacts belong to different companies. Choose the Linked Company.' : 'Choose the Linked Company.'
+    if (form.opportunityId && !opportunityHasCompany(opportunities.find((o) => o.id === form.opportunityId), form.companyId)) return 'The linked project must belong to the selected company.'
     if (!start || Number.isNaN(start.getTime())) return 'Enter the date and start time.'
     if (start.getTime() > Date.now()) return 'Add Meeting is for meetings that already happened. Schedule future meetings in Email › Calendar › New Event (Outlook).'
     if (end && end.getTime() < start.getTime()) return 'The end time is before the start time.'
@@ -148,6 +160,7 @@ export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityI
         attendees: participants.map((p) => (EMAIL_PATTERN.test(p) ? { name: '', email: p, type: 'required' as const, response: 'none' } : { name: p, email: '', type: 'required' as const, response: 'none' })),
         platform: link?.platform ?? null,
         joinUrl: link?.url ?? '',
+        companyId: form.companyId,
         opportunityId: form.opportunityId,
         contactIds: form.contactIds,
         primaryContactId: form.primaryContactId && form.contactIds.includes(form.primaryContactId) ? form.primaryContactId : null,
@@ -190,9 +203,15 @@ export function AddMeetingDrawer({ open, onClose, api, onSaved, seedOpportunityI
           <input className={input} value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="e.g. Management meeting — Project Apple" data-testid="add-meeting-title" />
         </label>
         <div>
-          <span className={label}>Linked Opportunity *</span>
+          <span className={label}>Linked Company *</span>
+          <div className="mt-1" data-testid="add-meeting-company">
+            <SearchSelect value={form.companyId} options={companyOptions} onChange={(id) => setForm((f) => ({ ...f, companyId: id, opportunityId: id && f.opportunityId && opportunityHasCompany(opportunities.find((o) => o.id === f.opportunityId), id) ? f.opportunityId : null }))} placeholder="Search companies…" emptyText="No matching company" />
+          </div>
+        </div>
+        <div>
+          <span className={label}>Linked Project</span>
           <div className="mt-1" data-testid="add-meeting-opportunity">
-            <SearchSelect value={form.opportunityId} options={oppOptions} onChange={(id) => setForm((f) => ({ ...f, opportunityId: id }))} placeholder="Search projects…" emptyText="No matching project" />
+            <SearchSelect value={form.opportunityId} options={oppOptions} onChange={(id) => setForm((f) => ({ ...f, opportunityId: id }))} placeholder={form.companyId ? 'Optional · this company’s projects' : 'Choose a company first'} emptyText={form.companyId ? 'This company has no linked projects' : 'Choose a company first'} disabled={!form.companyId} />
           </div>
         </div>
         <div>

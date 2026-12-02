@@ -55,6 +55,8 @@ export interface CrmMeeting {
   attendees: CalendarAttendee[]
   platform: MeetingPlatform | null
   joinUrl: string
+  /** Linked Company (required to save to history). Only company-linked history is shared to Engagement. */
+  companyId?: string | null
   opportunityId: string | null
   contactIds: string[]
   primaryContactId: string | null
